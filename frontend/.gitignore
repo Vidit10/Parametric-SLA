@@ -1,0 +1,8 @@
+.env.local
+.env
+node_modules/
+build/
+dist/
+.DS_Store
+*.swp
+*.swo

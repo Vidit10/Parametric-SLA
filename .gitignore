@@ -1,0 +1,53 @@
+# Dependencies
+node_modules/
+/.pnp
+.pnp.js
+
+# Testing
+/coverage
+*.lcov
+
+# Production
+/build
+/dist
+/frontend/build
+
+# Environment variables
+.env
+.env.local
+.env.production.local
+.env.test.local
+
+# IDE & Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+*.sublime-project
+*.sublime-workspace
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Hardhat
+artifacts/
+cache/
+typechain-types/
+hardhat.config.js
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Misc
+.turbo/
+dist/
+
+# Local
+.env.local
