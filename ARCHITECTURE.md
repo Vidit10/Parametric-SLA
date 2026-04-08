@@ -2,7 +2,7 @@
 
 ## 📐 System Architecture Overview
 
-Complete technical architecture of Parametric SLA DApp.
+Complete technical architecture of the SLA Management DApp.
 
 ---
 
@@ -10,8 +10,8 @@ Complete technical architecture of Parametric SLA DApp.
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│                         User Interface                           │
-│                     (React Frontend @ 3000)                      │
+│                         User Interface                          │
+│                     (React Frontend @ 3000)                     │
 │  ┌──────────────────────────────────────────────────────────┐   │
 │  │ Admin Dashboard │ Client Portal │ Provider Portal        │   │
 │  │ - Statistics    │ - SLA List    │ - Pending SLAs         │   │
@@ -34,17 +34,16 @@ Complete technical architecture of Parametric SLA DApp.
          │
          │ JSON-RPC (HTTP/WS)
          │
-    ┌────▼──────────────────────────────────┐
-    │      Ethereum Blockchain              │
+    ┌────▼─────────────────────────────────┐
+    │      Ethereum Blockchain             │
     │   (Hardhat/Sepolia/Mainnet)          │
-    │                                       │
     │  ┌───────────────────────────────┐   │
     │  │    SLAFactory Contract        │   │
     │  │ • createSLA()                 │   │
     │  │ • getDeployedSLAs()           │   │
     │  │ • Events: SLADeployed         │   │
     │  └───────────────────────────────┘   │
-    │                                       │
+    │                                      │
     │  ┌───────────────────────────────┐   │
     │  │    SLAContract (instances)    │   │
     │  │ • depositClientFunds()        │   │
@@ -53,26 +52,26 @@ Complete technical architecture of Parametric SLA DApp.
     │  │ • initiateDispute()           │   │
     │  │ • Events: State/Fund changes  │   │
     │  └───────────────────────────────┘   │
-    │                                       │
-    └────────┬───────────────────────────────┘
+    │                                      │
+    └────────┬─────────────────────────────┘
              │
-    ┌────────▼──────────────────┐
-    │  Oracle Service           │
+    ┌────────▼─────────────────┐
+    │  Oracle Service          │
     │  (Node.js Process)       │
     │                          │
-    │ • Monitor SLAs          │
-    │ • Fetch Metrics         │
-    │ • Submit Data           │
-    │ • Listen to Events      │
+    │ • Monitor SLAs           │
+    │ • Fetch Metrics          │
+    │ • Submit Data            │
+    │ • Listen to Events       │
     └────────┬─────────────────┘
              │
-    ┌────────▼──────────────────┐
+    ┌────────▼─────────────────┐
     │  External Data Sources   │
     │                          │
-    │ • APIs (uptime, etc)    │
-    │ • IoT Sensors           │
-    │ • Market Data           │
-    │ • Weather Services      │
+    │ • APIs (uptime, etc)     │
+    │ • IoT Sensors            │
+    │ • Market Data            │
+    │ • Weather Services       │
     └──────────────────────────┘
 ```
 
@@ -115,7 +114,7 @@ Parametric-SLA/
 │   │   ├── index.css                  # Global Styles
 │   │   └── main.jsx                   # Entry Point
 │   │
-│   ├── .env.local                     # ⚙️ Configuration
+│   ├── .env.local                     # Configuration
 │   ├── package.json                   # Dependencies
 │   └── vite.config.js                 # Build Config
 │
@@ -148,7 +147,7 @@ Parametric-SLA/
 │   │   └── index.js                   # Express App Setup
 │   │
 │   ├── logs/                          # Log Files
-│   ├── .env.local                     # ⚙️ Configuration
+│   ├── .env.local                     # Configuration
 │   ├── package.json                   # Dependencies
 │   └── README.md                      # Backend Documentation
 │
@@ -163,7 +162,7 @@ Parametric-SLA/
 │   ├── scripts/
 │   │   └── deploy.js                  # Deployment Script
 │   │
-│   ├── .env.local                     # ⚙️ Configuration
+│   ├── .env.local                     # Configuration
 │   ├── hardhat.config.js              # Hardhat Config
 │   └── package.json                   # Dependencies
 │
@@ -191,7 +190,7 @@ Parametric-SLA/
 
 ---
 
-## 🔄 Data Flow Diagrams
+## Data Flow Diagrams
 
 ### 1. User Authentication Flow
 
@@ -208,11 +207,11 @@ Parametric-SLA/
      │ • Demo     │
      └──┬──────┬──┬────┐
         │      │  │    │
-   ┌────▼─┐  ┌─▼──────┼───┐  ┌─────────┐
+   ┌────▼─┐  ┌─▼──────┼────┐  ┌─────────┐
    │Email │  │Wallet  │Demo│  │Backend  │
    │Login │  │Login   │    │  │API      │
-   └────┬─┘  └─┬──────┼───┘  │         │
-        │      │      │      │         │
+   └────┬─┘  └─┬──────┼────┘  │         │
+        │      │      │       │         │
         └──────┼──────┴──────▶ /auth/login
                │             │ /auth/wallet-login
                │             │ /auth/demo
@@ -226,7 +225,7 @@ Parametric-SLA/
                │             │
         ┌──────┴─────────────▼──────┐
         │   Generate JWT Token      │
-        └──────┬─────────────────────┘
+        └──────┬────────────────────┘
                │
         ┌──────▼──────────────────┐
         │  localStorage.token     │
@@ -238,7 +237,7 @@ Parametric-SLA/
         │  • Admin → /admin       │
         │  • Client → /dashboard  │
         │  • Provider → /provider │
-        └──────────────────────────┘
+        └─────────────────────────┘
 ```
 
 ### 2. SLA Creation Flow
@@ -259,32 +258,32 @@ Parametric-SLA/
       │ • Check address format  │
       │ • Validate amounts      │
       │ • Check required fields │
-      └──────┬─────────────────┘
+      └──────┬──────────────────┘
              │
       ┌──────▼──────────────────────────┐
       │ Call contractService.createSLA()│
-      │ • Get contract instance        │
-      │ • Build transaction            │
-      │ • Send to Ethers.js            │
+      │ • Get contract instance         │
+      │ • Build transaction             │
+      │ • Send to Ethers.js             │
       └──────┬──────────────────────────┘
              │
       ┌──────▼──────────────────────────┐
       │ Smart Contract Execution        │
       │ (SLAFactory.createSLA())        │
       │                                 │
-      │ • Validate inputs              │
-      │ • Deploy new SLAContract       │
-      │ • Emit SLACreated event        │
-      │ • Return contract address      │
+      │ • Validate inputs               │
+      │ • Deploy new SLAContract        │
+      │ • Emit SLACreated event         │
+      │ • Return contract address       │
       └──────┬──────────────────────────┘
              │
       ┌──────▼──────────────────────────┐
       │ Frontend receives address       │
-      │ • Update UI                    │
-      │ • Save to localStorage         │
-      │ • Show success message         │
-      │ • Redirect to SLA details      │
-      └──────────────────────────────────┘
+      │ • Update UI                     │
+      │ • Save to localStorage          │
+      │ • Show success message          │
+      │ • Redirect to SLA details       │
+      └─────────────────────────────────┘
 ```
 
 ### 3. Metric Submission Flow
@@ -317,32 +316,32 @@ Parametric-SLA/
              │
       ┌──────▼──────────────────────────┐
       │ Backend Processes Submission    │
-      │ • Auth verification            │
-      │ • Validate SLA exists          │
-      │ • Check SLA is active          │
-      │ • Call contract.updateMetric() │
+      │ • Auth verification             │
+      │ • Validate SLA exists           │
+      │ • Check SLA is active           │
+      │ • Call contract.updateMetric()  │
       └──────┬──────────────────────────┘
              │
       ┌──────▼──────────────────────────┐
-      │ Smart Contract Processing      │
+      │ Smart Contract Processing       │
       │ (SLAContract.updateMetric())    │
       │                                 │
-      │ • Record metric in history     │
-      │ • Update performance stats     │
-      │ • Check if breach             │
-      │ • Auto-settle if needed       │
-      │ • Emit MetricUpdated event    │
+      │ • Record metric in history      │
+      │ • Update performance stats      │
+      │ • Check if breach               │
+      │ • Auto-settle if needed         │
+      │ • Emit MetricUpdated event      │
       └──────┬──────────────────────────┘
              │
       ┌──────▼──────────────────────────┐
-      │ Frontend Listens for Events    │
-      │ (via event polling/websocket)  │
+      │ Frontend Listens for Events     │
+      │ (via event polling/websocket)   │
       │                                 │
-      │ • Update metric display        │
-      │ • Refresh charts               │
-      │ • Show notifications           │
-      │ • Update compliance rate       │
-      └──────────────────────────────────┘
+      │ • Update metric display         │
+      │ • Refresh charts                │
+      │ • Show notifications            │
+      │ • Update compliance rate        │
+      └─────────────────────────────────┘
 ```
 
 ---
@@ -813,6 +812,3 @@ Long-term:
 ```
 
 ---
-
-**Architecture Last Updated**: March 22, 2024  
-**Version**: 1.0.0
