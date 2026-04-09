@@ -6,6 +6,9 @@ import "./SLAContract.sol";
 contract SLAFactory {
     SLAContract[] public deployedSLAs;
     
+    // Track SLAs by user (client or provider)
+    mapping(address => address[]) public userSLAs;
+    
     event SLADeployed(address indexed slaAddress, address indexed client, address indexed provider);
     
     function createSLA(
@@ -27,6 +30,11 @@ contract SLAFactory {
         );
         
         deployedSLAs.push(sla);
+        
+        // Track SLA for both client and provider
+        userSLAs[msg.sender].push(address(sla));
+        userSLAs[_provider].push(address(sla));
+        
         emit SLADeployed(address(sla), msg.sender, _provider);
         
         return address(sla);
@@ -38,5 +46,18 @@ contract SLAFactory {
     
     function getSLACount() public view returns (uint256) {
         return deployedSLAs.length;
+    }
+    
+    function getSLAByIndex(uint256 _index) public view returns (address) {
+        require(_index < deployedSLAs.length, "Index out of bounds");
+        return address(deployedSLAs[_index]);
+    }
+    
+    function getUserSLAs(address _user) public view returns (address[] memory) {
+        return userSLAs[_user];
+    }
+    
+    function getUserSLACount(address _user) public view returns (uint256) {
+        return userSLAs[_user].length;
     }
 }

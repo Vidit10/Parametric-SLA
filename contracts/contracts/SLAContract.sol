@@ -393,7 +393,7 @@ contract SLAContract {
     // Get Analytics
     function getAnalytics() public view returns (
         uint256 avgValue,
-        uint256 breachCount,
+        uint256 totalBreachCount,
         uint256 breachRate,
         uint256 timeElapsed
     ) {

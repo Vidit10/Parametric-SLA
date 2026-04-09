@@ -9,47 +9,73 @@ import {
   Box,
   Grid,
   Alert,
+  CircularProgress,
 } from "@mui/material";
 import contractService from "../services/contractService";
-import useSLAStore from "../store/slaStore";
+import useAuthStore from "../store/authStore";
 
 function SLAList() {
-  const { slas } = useSLAStore();
-  const [details, setDetails] = useState({});
+  const { user } = useAuthStore();
+  const [slas, setSLAs] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
   useEffect(() => {
-    const loadDetails = async () => {
-      setLoading(true);
-      const newDetails = {};
-
-      for (const slaAddress of slas) {
-        try {
-          // In a real implementation, you would fetch actual details from the contract
-          newDetails[slaAddress] = {
-            status: "ACTIVE",
-            metric: "uptime",
-            threshold: 95,
-            currentValue: 98,
-          };
-        } catch (error) {
-          console.error(`Failed to load details for ${slaAddress}:`, error);
-        }
+    const loadSLAs = async () => {
+      try {
+        setLoading(true);
+        setError(null);
+        
+        await contractService.initializeProvider();
+        const slaDetails = await contractService.getUserSLAs(user);
+        setSLAs(slaDetails);
+      } catch (err) {
+        console.error("Failed to load SLAs:", err);
+        setError("Failed to load SLAs. Please try again.");
+      } finally {
+        setLoading(false);
       }
-
-      setDetails(newDetails);
-      setLoading(false);
     };
 
-    if (slas.length > 0) {
-      loadDetails();
-    } else {
-      setLoading(false);
+    if (user) {
+      loadSLAs();
     }
-  }, [slas]);
+  }, [user]);
+
+  const handleAccept = async (slaAddress) => {
+    try {
+      await contractService.acceptSLA(slaAddress);
+      // Reload SLAs
+      const slaDetails = await contractService.getUserSLAs(user);
+      setSLAs(slaDetails);
+    } catch (err) {
+      console.error("Failed to accept SLA:", err);
+      setError(err.message);
+    }
+  };
+
+  const handleDecline = async (slaAddress) => {
+    try {
+      await contractService.declineSLA(slaAddress);
+      // Reload SLAs
+      const slaDetails = await contractService.getUserSLAs(user);
+      setSLAs(slaDetails);
+    } catch (err) {
+      console.error("Failed to decline SLA:", err);
+      setError(err.message);
+    }
+  };
 
   if (loading) {
-    return <Typography>Loading SLAs...</Typography>;
+    return (
+      <Box sx={{ display: "flex", justifyContent: "center", p: 4 }}>
+        <CircularProgress />
+      </Box>
+    );
+  }
+
+  if (error) {
+    return <Alert severity="error">{error}</Alert>;
   }
 
   if (slas.length === 0) {
@@ -60,12 +86,28 @@ function SLAList() {
 
   return (
     <Grid container spacing={2}>
-      {slas.map((slaAddress) => {
-        const detail = details[slaAddress] || {};
-        const statusColor = detail.status === "ACTIVE" ? "success" : "error";
+      {slas.map((sla) => {
+        const statusColors = {
+          "0": "warning", // CREATED
+          "1": "info",    // FUNDED
+          "2": "success", // ACTIVE
+          "3": "error",   // BREACHED
+          "4": "primary", // SUCCESS
+        };
+        const statusLabels = {
+          "0": "Created",
+          "1": "Funded",
+          "2": "Active",
+          "3": "Breached",
+          "4": "Success",
+        };
+
+        const isProvider = sla.provider?.toLowerCase() === user?.toLowerCase();
+        const isClient = sla.client?.toLowerCase() === user?.toLowerCase();
+        const isPending = sla.status === "0"; // CREATED status
 
         return (
-          <Grid item xs={12} md={6} key={slaAddress}>
+          <Grid item xs={12} md={6} key={sla.address}>
             <Card>
               <CardContent>
                 <Box
@@ -77,29 +119,63 @@ function SLAList() {
                 >
                   <Box>
                     <Typography variant="h6" component="h3">
-                      {detail.metric || "SLA"} Contract
+                      {sla.metric || "SLA"} Contract
                     </Typography>
-                    <Typography color="textSecondary" variant="body2">
-                      {slaAddress.substring(0, 10)}...
+                    <Typography color="textSecondary" variant="body2" sx={{ wordBreak: "break-all" }}>
+                      {sla.address.substring(0, 20)}...
                     </Typography>
                   </Box>
                   <Chip
-                    label={detail.status || "UNKNOWN"}
-                    color={statusColor}
+                    label={statusLabels[sla.status] || "UNKNOWN"}
+                    color={statusColors[sla.status] || "default"}
                   />
                 </Box>
 
                 <Box sx={{ mt: 2 }}>
                   <Typography variant="body2">
-                    Threshold: {detail.threshold}%
+                    <strong>Metric:</strong> {sla.metric}
                   </Typography>
                   <Typography variant="body2">
-                    Current Value: {detail.currentValue}%
+                    <strong>Threshold:</strong> {sla.threshold}
                   </Typography>
+                  <Typography variant="body2">
+                    <strong>Client Payment:</strong> {sla.clientPayment} ETH
+                  </Typography>
+                  <Typography variant="body2">
+                    <strong>Provider Stake:</strong> {sla.providerStake} ETH
+                  </Typography>
+                  {isClient && (
+                    <Typography variant="body2" sx={{ mt: 1, color: "blue" }}>
+                      (You are the client)
+                    </Typography>
+                  )}
+                  {isProvider && (
+                    <Typography variant="body2" sx={{ mt: 1, color: "green" }}>
+                      (You are the provider)
+                    </Typography>
+                  )}
                 </Box>
               </CardContent>
               <CardActions>
-                <Button size="small" href={`#/sla/${slaAddress}`}>
+                {isProvider && isPending && (
+                  <>
+                    <Button
+                      size="small"
+                      color="success"
+                      onClick={() => handleAccept(sla.address)}
+                    >
+                      Accept
+                    </Button>
+                    <Button
+                      size="small"
+                      color="error"
+                      onClick={() => handleDecline(sla.address)}
+                    >
+                      Decline
+                    </Button>
+                  </>
+                )}
+                <Button size="small" href={`#/sla/${sla.address}`}>
                   View Details
                 </Button>
               </CardActions>

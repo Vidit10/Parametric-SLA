@@ -1,6 +1,7 @@
 // Backend database connection and models
 
-const Pool = require("pg").Pool;
+import pkg from "pg";
+const { Pool } = pkg;
 
 // Database connection pool
 const pool = new Pool({
@@ -17,7 +18,7 @@ pool.on("error", (err) => {
   process.exit(-1);
 });
 
-module.exports = {
+const db = {
   query: (text, params) => pool.query(text, params),
   pool,
 
@@ -299,3 +300,5 @@ module.exports = {
     return pool.end();
   },
 };
+
+export default db;

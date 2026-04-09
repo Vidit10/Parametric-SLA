@@ -19,10 +19,6 @@ The project documentation is organized as follows:
 - **backend/README.md** - API endpoints, Oracle, WebSocket, database, and configuration  
 - **contracts/README.md** - Smart contracts, state machine, testing, and deployment
 
-### Additional Resources
-- **submissionResources/** - LaTeX report template and Mermaid diagrams for submission
-- **.archived_docs/** - All legacy documentation (30+ files) preserved for reference
-
 ---
 
 ## 🎯 Quick Navigation
@@ -60,12 +56,12 @@ git --version
 
 ---
 
-## 🚀 Setup (First Time Only)
+## Setup (First Time Only)
 
 ### Step 1: Navigate to Project
 
 ```bash
-cd ~/Documents/GitHub/Parametric-SLA
+cd Parametric-SLA
 ```
 
 ### Step 2: Install Dependencies
@@ -84,7 +80,7 @@ This installs packages for:
 
 ---
 
-## 🔐 MetaMask Setup (One-Time)
+## MetaMask Setup (One-Time)
 
 ### 1. Add Custom Network
 
@@ -118,9 +114,9 @@ This installs packages for:
 
 ---
 
-## 🌐 Access the Application
+## Access the Application
 
-Open in your browser:
+Open in your browser (frontend is deployed here):
 
 ```
 http://localhost:3000
@@ -138,7 +134,7 @@ http://localhost:3000
 
 ---
 
-## 🔄 Complete SLA Workflow
+## Complete SLA Workflow
 
 ### As Client (Account #0)
 
@@ -175,7 +171,7 @@ http://localhost:3000
 
 ---
 
-## 📊 Testing Metrics Submission
+## Testing Metrics Submission
 
 ### Option 1: Using curl
 
@@ -203,7 +199,7 @@ http://localhost:3001/api/metrics
 
 ---
 
-## 🎛️ ESP32 IoT Integration (Optional)
+## ESP32 IoT Integration (Optional)
 
 If you have an ESP32 device and want to send real-world sensor data:
 
@@ -364,7 +360,7 @@ Now metrics flow: ESP32 → Backend → Smart Contract → Frontend
 
 ---
 
-## 🔄 Troubleshooting
+## Common Troubleshooting
 
 ### Issue: MetaMask won't connect
 
@@ -417,7 +413,7 @@ npm run dev:frontend -- --port 3001
 
 ---
 
-## 📝 Useful Commands
+## Common Commands
 
 ```bash
 # Check if ports are in use
@@ -442,7 +438,7 @@ cat contracts/deployments.json
 
 ---
 
-## 🎓 Next Steps
+<!-- ## Next Steps
 
 1. **Read the docs**:
    - `README.md` - Project overview
@@ -460,9 +456,9 @@ cat contracts/deployments.json
    - Analytics dashboard
    - Production deployment
 
----
+--- -->
 
-## 📞 Support
+<!-- ## Support
 
 If something goes wrong:
 
@@ -487,9 +483,9 @@ If something goes wrong:
 
 4. **Check README files** in each folder
 
----
+--- -->
 
-**You're all set! 🎉** Go to http://localhost:3000 and create your first SLA!
+<!-- **You're all set! 🎉** Go to http://localhost:3000 and create your first SLA!
     ↓
 Oracle Backend (Node.js)
     ↓ (Fetch Data)
@@ -502,11 +498,11 @@ Smart Contract Update
     ↓ (Emit Event)
     ↓
 Frontend Listen & Update
-```
+``` -->
 
-## Security Notes
+<!-- ## Security Notes
 
-⚠️ **Development Only**
+**Development Only**
 
 - Uses test private keys (NEVER use in production)
 - Hardhat node doesn't persist data
@@ -519,7 +515,7 @@ Frontend Listen & Update
 2. **Study Oracle Logic**: Review `backend/src/oracle.js`
 3. **Explore Frontend**: Check `frontend/src/pages/Dashboard.jsx`
 4. **Run Tests**: Execute `npm run test`
-5. **Deploy to Testnet**: Use Sepolia or Goerli (requires gas)
+5. **Deploy to Testnet**: Use Sepolia or Goerli (requires gas) -->
 
 ## Resources
 
@@ -528,14 +524,10 @@ Frontend Listen & Update
 - [Solidity Docs](https://docs.soliditylang.org/)
 - [React Docs](https://react.dev/)
 
-## Support
+<!-- ## Support
 
 Check logs in:
 
 - **Frontend**: Browser DevTools (F12)
 - **Backend**: `backend/logs/oracle.log`
-- **Contracts**: Hardhat console output in Terminal 1
-
-## License
-
-MIT
+- **Contracts**: Hardhat console output in Terminal 1 -->

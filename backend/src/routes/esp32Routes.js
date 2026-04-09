@@ -1,7 +1,7 @@
 // ESP32 Data Collection Endpoint and Handler
 
-const express = require("express");
-const db = require("../src/db");
+import express from "express";
+import db from "../db.js";
 
 const router = express.Router();
 
@@ -294,4 +294,4 @@ router.post("/batch", verifyAPIKey, async (req, res) => {
   }
 });
 
-module.exports = router;
+export default router;

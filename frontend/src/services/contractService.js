@@ -325,14 +325,23 @@ class ContractService {
   }
 
   /**
-   * Get user's created SLAs
+   * Get user's SLAs (as client or provider)
    */
   async getUserSLAs(account) {
     try {
       const contract = await this.getSLAFactoryContract();
-      // This would need to be implemented in your smart contract
-      // For now, return empty array
-      return [];
+      const slaAddresses = await contract.getUserSLAs(account);
+      
+      const slas = [];
+      for (const slaAddress of slaAddresses) {
+        try {
+          const details = await this.getSLADetails(slaAddress);
+          slas.push(details);
+        } catch (error) {
+          console.error(`Failed to get details for SLA ${slaAddress}:`, error);
+        }
+      }
+      return slas;
     } catch (error) {
       console.error("Failed to get user SLAs:", error);
       return [];
