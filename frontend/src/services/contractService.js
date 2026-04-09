@@ -1,19 +1,18 @@
 import { ethers } from "ethers";
+import { SLA_CONTRACT_ABI, SLA_FACTORY_ABI } from "../contracts/abi.js";
 
 class ContractService {
   constructor() {
     this.provider = null;
     this.signer = null;
+    this.factoryAddress = import.meta.env.VITE_CONTRACT_ADDRESS;
   }
 
   getContractAddress() {
-    const address = import.meta.env.VITE_CONTRACT_ADDRESS;
-
-    if (!address) {
+    if (!this.factoryAddress) {
       throw new Error("VITE_CONTRACT_ADDRESS is not defined in .env");
     }
-
-    return address;
+    return this.factoryAddress;
   }
 
   async initializeProvider() {
@@ -52,20 +51,48 @@ class ContractService {
       await this.initializeProvider();
     }
 
-    const abi = [
-      "function createSLA(string memory _metric, uint256 _threshold, uint256 _duration, uint256 _clientPayment, uint256 _providerStake) public returns (address)",
-      "function getSLAs() public view returns (address[])",
-      "event SLACreated(address indexed sla, address indexed client, string metric)",
-    ];
+    return new ethers.Contract(
+      this.getContractAddress(),
+      SLA_FACTORY_ABI,
+      this.signer
+    );
+  }
 
-    return new ethers.Contract(this.getContractAddress(), abi, this.signer);
+  /**
+   * Get a specific SLA contract instance
+   */
+  async getSLAContract(slaAddress) {
+    if (!this.signer) {
+      await this.initializeProvider();
+    }
+
+    return new ethers.Contract(slaAddress, SLA_CONTRACT_ABI, this.signer);
   }
 
   async createSLA(params) {
     try {
       const contract = await this.getSLAFactoryContract();
 
+      // Call the backend first to record the SLA creation intent
+      await fetch("http://localhost:3001/api/sla", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          client: await this.signer.getAddress(),
+          provider: params.provider,
+          metric: params.metric,
+          threshold: params.threshold,
+          duration: params.duration,
+          clientPayment: params.clientPayment,
+          providerStake: params.providerStake,
+          status: "CREATED",
+          createdAt: new Date().toISOString(),
+        }),
+      });
+
+      // Then call the smart contract
       const tx = await contract.createSLA(
+        params.provider,
         params.metric,
         params.threshold,
         params.duration,
@@ -74,9 +101,137 @@ class ContractService {
       );
 
       const receipt = await tx.wait();
-      return receipt.transactionHash;
+      
+      // Extract SLA address from logs
+      const slaAddress = receipt.logs[0]?.address || null;
+      
+      return {
+        transactionHash: receipt.transactionHash,
+        slaAddress: slaAddress,
+      };
     } catch (error) {
       console.error("Failed to create SLA:", error);
+      throw error;
+    }
+  }
+
+  /**
+   * Accept an SLA offer as provider
+   */
+  async acceptSLA(slaAddress) {
+    try {
+      const contract = await this.getSLAContract(slaAddress);
+      const tx = await contract.acceptSLA();
+      const receipt = await tx.wait();
+      
+      // Record in backend
+      await fetch("http://localhost:3001/api/sla/events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          slaAddress,
+          eventType: "PROVIDER_ACCEPTED",
+          provider: await this.signer.getAddress(),
+          timestamp: new Date().toISOString(),
+        }),
+      });
+
+      return receipt.transactionHash;
+    } catch (error) {
+      console.error("Failed to accept SLA:", error);
+      throw error;
+    }
+  }
+
+  /**
+   * Decline an SLA offer as provider
+   */
+  async declineSLA(slaAddress) {
+    try {
+      const contract = await this.getSLAContract(slaAddress);
+      const tx = await contract.declineSLA();
+      const receipt = await tx.wait();
+
+      // Record in backend
+      await fetch("http://localhost:3001/api/sla/events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          slaAddress,
+          eventType: "PROVIDER_DECLINED",
+          provider: await this.signer.getAddress(),
+          timestamp: new Date().toISOString(),
+        }),
+      });
+
+      return receipt.transactionHash;
+    } catch (error) {
+      console.error("Failed to decline SLA:", error);
+      throw error;
+    }
+  }
+
+  /**
+   * Deposit client funds for an SLA
+   */
+  async depositClientFunds(slaAddress, amount) {
+    try {
+      const contract = await this.getSLAContract(slaAddress);
+      const tx = await contract.depositClientFunds({
+        value: ethers.parseEther(amount.toString()),
+      });
+      const receipt = await tx.wait();
+
+      // Record in backend
+      await fetch("http://localhost:3001/api/sla/events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          slaAddress,
+          eventType: "CLIENT_FUNDED",
+          client: await this.signer.getAddress(),
+          amount: amount.toString(),
+          timestamp: new Date().toISOString(),
+        }),
+      });
+
+      return receipt.transactionHash;
+    } catch (error) {
+      console.error("Failed to deposit client funds:", error);
+      throw error;
+    }
+  }
+
+  /**
+   * Get SLA details
+   */
+  async getSLADetails(slaAddress) {
+    try {
+      const contract = await this.getSLAContract(slaAddress);
+      
+      const [client, provider, status, metric, threshold, clientPayment, providerStake] = 
+        await Promise.all([
+          contract.client(),
+          contract.provider(),
+          contract.status(),
+          contract.metric(),
+          contract.threshold(),
+          contract.clientPayment(),
+          contract.providerStake(),
+        ]);
+
+      return {
+        address: slaAddress,
+        client,
+        provider,
+        status: status.toString(),
+        metric,
+        threshold: threshold.toString(),
+        clientPayment: ethers.formatEther(clientPayment),
+        providerStake: ethers.formatEther(providerStake),
+      };
+    } catch (error) {
+      console.error("Failed to get SLA details:", error);
       throw error;
     }
   }
@@ -84,7 +239,16 @@ class ContractService {
   async getSLAList() {
     try {
       const contract = await this.getSLAFactoryContract();
-      return await contract.getSLAs();
+      const count = await contract.getSLACount();
+      
+      const slas = [];
+      for (let i = 0; i < count; i++) {
+        const slaAddress = await contract.getSLAByIndex(i);
+        const details = await this.getSLADetails(slaAddress);
+        slas.push(details);
+      }
+      
+      return slas;
     } catch (error) {
       console.error("Failed to get SLA list:", error);
       throw error;

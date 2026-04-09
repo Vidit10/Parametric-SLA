@@ -1,6 +1,7 @@
 import express from "express";
 import logger from "../utils/logger.js";
 import { authMiddleware } from "../middleware/authMiddleware.js";
+import db from "../db.js";
 
 const router = express.Router();
 
@@ -12,24 +13,16 @@ router.get("/list", authMiddleware, async (req, res) => {
     const userAddress = req.user.address || req.user.email;
     logger.info(`Fetching SLAs for: ${userAddress}`);
 
-    // In production: Query contract or database
-    const slas = [
-      {
-        id: "sla-001",
-        provider: "0x1234...5678",
-        metric: "Uptime",
-        threshold: 99.5,
-        status: "ACTIVE",
-        clientPayment: "10",
-        providerStake: "5",
-        createdAt: new Date(),
-      },
-    ];
+    // Query database for SLAs where user is client or provider
+    const slas = await db.getSLAsByUser(userAddress);
 
     res.json({
       success: true,
       count: slas.length,
-      slas,
+      slas: slas.map(sla => ({
+        ...sla,
+        createdAt: new Date(sla.created_at),
+      })),
     });
   } catch (error) {
     logger.error(`Error fetching SLAs: ${error.message}`);
@@ -44,28 +37,24 @@ router.get("/:slaId", authMiddleware, async (req, res) => {
   try {
     const { slaId } = req.params;
 
-    // In production: Query contract
-    const sla = {
-      id: slaId,
-      client: "0xabc...def",
-      provider: "0x1234...5678",
-      metric: "Uptime",
-      threshold: 99.5,
-      status: "ACTIVE",
-      currentMetricValue: 99.8,
-      avgMetricValue: 99.6,
-      totalBreaches: 2,
-      breachRate: 5.5,
-      metrics: [
-        { timestamp: Date.now() - 3600000, value: 99.8, breached: false },
-        { timestamp: Date.now() - 1800000, value: 98.9, breached: true },
-        { timestamp: Date.now(), value: 99.8, breached: false },
-      ],
-    };
+    const sla = await db.getSLARecord(slaId);
+    if (!sla) {
+      return res.status(404).json({ error: "SLA not found" });
+    }
+
+    // Get metrics for this SLA
+    const metrics = await db.getMetricsForSLA(slaId, 100);
+    
+    // Calculate compliance summary
+    const summary = await db.getComplianceSummary(slaId);
 
     res.json({
       success: true,
-      sla,
+      sla: {
+        ...sla,
+        metrics,
+        compliance: summary,
+      },
     });
   } catch (error) {
     logger.error(`Error fetching SLA: ${error.message}`);
@@ -74,9 +63,9 @@ router.get("/:slaId", authMiddleware, async (req, res) => {
 });
 
 /**
- * Create new SLA
+ * Create new SLA - records in database before blockchain call
  */
-router.post("/create", authMiddleware, async (req, res) => {
+router.post("/", authMiddleware, async (req, res) => {
   try {
     const {
       provider,
@@ -93,29 +82,75 @@ router.post("/create", authMiddleware, async (req, res) => {
 
     logger.info(`Creating SLA with provider: ${provider}`);
 
-    const newSLA = {
-      id: `sla-${Date.now()}`,
+    // Create SLA record in database
+    const slaRecord = await db.createSLARecord({
       client: req.user.address || req.user.email,
       provider,
       metric,
-      threshold,
-      duration,
-      clientPayment,
-      providerStake,
+      threshold: parseFloat(threshold),
+      duration: parseInt(duration),
+      clientPayment: parseFloat(clientPayment),
+      providerStake: parseFloat(providerStake),
       status: "CREATED",
-      createdAt: new Date(),
-    };
-
-    // In production: Call contract factory
+    });
 
     res.json({
       success: true,
       message: "SLA created successfully",
-      sla: newSLA,
+      sla: slaRecord,
     });
   } catch (error) {
     logger.error(`Error creating SLA: ${error.message}`);
     res.status(500).json({ error: "Failed to create SLA" });
+  }
+});
+
+/**
+ * Record SLA event (accept, decline, funded, etc.)
+ */
+router.post("/events", authMiddleware, async (req, res) => {
+  try {
+    const { slaAddress, eventType, provider, client, amount } = req.body;
+
+    if (!slaAddress || !eventType) {
+      return res.status(400).json({ error: "Missing required fields" });
+    }
+
+    logger.info(`Recording event for SLA ${slaAddress}: ${eventType}`);
+
+    // Record in database
+    const event = await db.recordEvent({
+      slaAddress,
+      eventType,
+      provider: provider || req.user.address || req.user.email,
+      client: client || req.user.address || req.user.email,
+      details: JSON.stringify({ amount }),
+    });
+
+    // Update SLA status based on event
+    let newStatus = null;
+    if (eventType === "PROVIDER_ACCEPTED") {
+      newStatus = "FUNDED";
+    } else if (eventType === "PROVIDER_DECLINED") {
+      newStatus = "DECLINED";
+    } else if (eventType === "CLIENT_FUNDED" && eventType === "PROVIDER_FUNDED") {
+      newStatus = "ACTIVE";
+    }
+
+    if (newStatus) {
+      const sla = await db.getSLARecord(slaAddress);
+      if (sla) {
+        await db.updateSLAStatus(slaAddress, newStatus);
+      }
+    }
+
+    res.json({
+      success: true,
+      event,
+    });
+  } catch (error) {
+    logger.error(`Error recording event: ${error.message}`);
+    res.status(500).json({ error: "Failed to record event" });
   }
 });
 
@@ -126,33 +161,17 @@ router.get("/:slaId/history", authMiddleware, async (req, res) => {
   try {
     const { slaId } = req.params;
 
-    const history = [
-      {
-        timestamp: Date.now() - 7200000,
-        event: "SLA_CREATED",
-        details: "SLA contract created",
-      },
-      {
-        timestamp: Date.now() - 3600000,
-        event: "CLIENT_FUNDED",
-        details: "Client deposited 10 ETH",
-      },
-      {
-        timestamp: Date.now() - 1800000,
-        event: "PROVIDER_FUNDED",
-        details: "Provider staked 5 ETH",
-      },
-      {
-        timestamp: Date.now(),
-        event: "SLA_ACTIVE",
-        details: "SLA is now active",
-      },
-    ];
+    // Query database for events
+    const events = await db.getSLAEvents(slaId);
 
     res.json({
       success: true,
-      count: history.length,
-      history,
+      count: events.length,
+      history: events.map(evt => ({
+        timestamp: new Date(evt.created_at),
+        event: evt.event_type,
+        details: evt.details,
+      })),
     });
   } catch (error) {
     logger.error(`Error fetching SLA history: ${error.message}`);
@@ -161,28 +180,125 @@ router.get("/:slaId/history", authMiddleware, async (req, res) => {
 });
 
 /**
- * Initiate dispute
+ * Check SLA deadline and settle if needed
+ * POST /api/sla/:slaId/check-deadline
  */
-router.post("/:slaId/dispute", authMiddleware, async (req, res) => {
+router.post("/:slaId/check-deadline", authMiddleware, async (req, res) => {
   try {
     const { slaId } = req.params;
-    const { reason } = req.body;
 
-    if (!reason) {
-      return res.status(400).json({ error: "Dispute reason required" });
+    logger.info(`Checking deadline for SLA ${slaId}`);
+
+    // Get SLA from database
+    const sla = await db.getSLARecord(slaId);
+    if (!sla) {
+      return res.status(404).json({ error: "SLA not found" });
     }
 
-    logger.info(`Dispute initiated for SLA ${slaId}: ${reason}`);
+    // Check if duration has passed
+    const createdAt = new Date(sla.created_at);
+    const now = new Date();
+    const elapsedSeconds = Math.floor((now - createdAt) / 1000);
+
+    if (elapsedSeconds < sla.duration) {
+      return res.json({
+        success: false,
+        message: "SLA period not yet ended",
+        timeRemaining: sla.duration - elapsedSeconds,
+        elapsedSeconds,
+      });
+    }
+
+    // Call contract to check deadline
+    const { ethers } = await import("ethers");
+    const rpcUrl = process.env.RPC_URL || "http://127.0.0.1:8545";
+    const provider = new ethers.JsonRpcProvider(rpcUrl);
+    const privateKey = process.env.ORACLE_PRIVATE_KEY || 
+      "0x59c6995e6f3789eca1bde2eddcabbb1742f7ee6f13d39fefc959d8269c5f0b6e";
+    
+    const signer = new ethers.Wallet(privateKey, provider);
+
+    const SLA_CONTRACT_ABI = [
+      "function checkDeadline() public",
+      "function status() public view returns (uint8)",
+    ];
+
+    const slaContract = new ethers.Contract(slaId, SLA_CONTRACT_ABI, signer);
+    const tx = await slaContract.checkDeadline();
+    const receipt = await tx.wait();
+
+    // Update database status to SUCCESS
+    await db.updateSLAStatus(slaId, "SUCCESS", new Date());
+
+    // Record settlement event
+    await db.recordEvent({
+      slaAddress: slaId,
+      eventType: "SLA_SETTLED_SUCCESS",
+      provider: sla.provider_address,
+      client: sla.client_address,
+    });
 
     res.json({
       success: true,
-      message: "Dispute initiated successfully",
-      disputeId: `dispute-${Date.now()}`,
-      status: "PENDING",
+      message: "SLA settled successfully",
+      transactionHash: receipt.transactionHash,
+      status: "SUCCESS",
     });
   } catch (error) {
-    logger.error(`Error initiating dispute: ${error.message}`);
-    res.status(500).json({ error: "Failed to initiate dispute" });
+    logger.error(`Failed to check deadline: ${error.message}`);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * Get SLA settlement details
+ * GET /api/sla/:slaId/settlement
+ */
+router.get("/:slaId/settlement", authMiddleware, async (req, res) => {
+  try {
+    const { slaId } = req.params;
+
+    const sla = await db.getSLARecord(slaId);
+    if (!sla) {
+      return res.status(404).json({ error: "SLA not found" });
+    }
+
+    const createdAt = new Date(sla.created_at);
+    const now = new Date();
+    const elapsedSeconds = Math.floor((now - createdAt) / 1000);
+    const percentComplete = Math.min(100, Math.floor((elapsedSeconds / sla.duration) * 100));
+
+    // Get metrics to determine compliance
+    const metrics = await db.getMetricsForSLA(slaId, 1000);
+    const compliance = metrics.length > 0
+      ? metrics.filter(m => m.metric_value >= sla.threshold).length / metrics.length * 100
+      : 0;
+
+    res.json({
+      success: true,
+      sla: {
+        id: slaId,
+        client: sla.client_address,
+        provider: sla.provider_address,
+        status: sla.status,
+        createdAt,
+        duration: sla.duration,
+        elapsedSeconds,
+        percentComplete,
+        compliance: Math.round(compliance * 100) / 100,
+        metricsSubmitted: metrics.length,
+        clientPayment: sla.payment_amount,
+        providerStake: sla.provider_stake,
+      },
+      settlement: {
+        eligible: elapsedSeconds >= sla.duration,
+        timeRemaining: Math.max(0, sla.duration - elapsedSeconds),
+        estimatedPayout: compliance >= 95 ? sla.payment_amount + sla.provider_stake : sla.provider_stake,
+      },
+    });
+  } catch (error) {
+    logger.error(`Failed to get settlement details: ${error.message}`);
+    res.status(500).json({ error: error.message });
   }
 });
 

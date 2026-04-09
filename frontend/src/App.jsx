@@ -14,6 +14,9 @@ import AdminDashboard from "./pages/AdminDashboard";
 import ClientDashboard from "./pages/ClientDashboard";
 import CreateSLA from "./pages/CreateSLA";
 import Dashboard from "./pages/Dashboard";
+import SLAList from "./pages/SLAList";
+import ProviderDashboard from "./pages/ProviderDashboard";
+import SLAMetrics from "./pages/SLAMetrics";
 
 // Components
 import Navbar from "./components/Navbar";
@@ -172,6 +175,39 @@ function App() {
               <ProtectedRoute>
                 <AppLayout>
                   <CreateSLA />
+                </AppLayout>
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/sla-list"
+            element={
+              <ProtectedRoute>
+                <AppLayout>
+                  <SLAList />
+                </AppLayout>
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/provider-dashboard"
+            element={
+              <ProtectedRoute>
+                <AppLayout>
+                  <ProviderDashboard />
+                </AppLayout>
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/sla/:slaAddress/metrics"
+            element={
+              <ProtectedRoute>
+                <AppLayout>
+                  <SLAMetrics />
                 </AppLayout>
               </ProtectedRoute>
             }

@@ -76,10 +76,10 @@ function Navbar() {
     } else if (role === "client") {
       links.push({ label: "Dashboard", path: "/dashboard" });
       links.push({ label: "Create SLA", path: "/create-sla" });
-      links.push({ label: "My SLAs", path: "/my-slas" });
+      links.push({ label: "My SLAs", path: "/sla-list" });
     } else if (role === "provider") {
-      links.push({ label: "Dashboard", path: "/dashboard" });
-      links.push({ label: "Available SLAs", path: "/available-slas" });
+      links.push({ label: "Dashboard", path: "/provider-dashboard" });
+      links.push({ label: "Available SLAs", path: "/sla-list" });
       links.push({ label: "My Stakes", path: "/my-stakes" });
     }
 

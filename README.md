@@ -31,13 +31,14 @@ parametric-sla-dapp/
 - Node.js v16+
 - npm or yarn
 - Git
+- MetaMask browser extension
 
 ### Installation
 
 1. **Clone the repository**
 
    ```bash
-   cd c:\Users\vidit\OneDrive\Documents\GitHub\Parametric-SLA
+   cd ~/Documents/GitHub/Parametric-SLA
    ```
 
 2. **Install all dependencies**
@@ -48,9 +49,43 @@ parametric-sla-dapp/
 
    This command will install dependencies for all three folders (frontend, backend, contracts).
 
-### Development
+### Development Setup (Complete Guide)
 
-#### Terminal 1: Smart Contract Node
+#### Step 1: Deploy Smart Contracts
+
+```bash
+cd contracts
+npx hardhat run scripts/deploy.js --network localhost
+```
+
+This will:
+- Compile smart contracts
+- Deploy SLAFactory contract
+- Output the contract address (save this!)
+- Create `deployments.json` with deployment info
+
+**Example output:**
+```
+✅ SLAFactory deployed to: 0x5FC8d32690cc91D4c39d9d3abcBD16989F875707
+```
+
+#### Step 2: Configure Frontend Environment
+
+Create `frontend/.env`:
+
+```bash
+cd frontend
+cat > .env << EOF
+VITE_CONTRACT_ADDRESS=0x5FC8d32690cc91D4c39d9d3abcBD16989F875707
+VITE_RPC_URL=http://127.0.0.1:8545
+EOF
+```
+
+Replace the contract address with the one from Step 1.
+
+#### Step 3: Start Three Services (in separate terminals)
+
+**Terminal 1: Smart Contract Node**
 
 ```bash
 npm run dev:contracts
@@ -58,21 +93,50 @@ npm run dev:contracts
 
 Starts a local Hardhat blockchain node on `http://localhost:8545`.
 
-#### Terminal 2: Oracle Backend
+Expected output:
+```
+Started HTTP and WebSocket JSON-RPC server at http://127.0.0.1:8545/
+```
+
+**Terminal 2: Oracle Backend**
 
 ```bash
 npm run dev:backend
 ```
 
-Starts the Node.js Oracle service that monitors and updates SLAs.
+Starts the Node.js Oracle service that monitors and updates SLAs on port `3001`.
 
-#### Terminal 3: React Frontend
+**Terminal 3: React Frontend**
 
 ```bash
 npm run dev:frontend
 ```
 
 Starts the React development server on `http://localhost:3000`.
+
+#### Step 4: Connect MetaMask
+
+1. Open MetaMask in your browser
+2. **Add custom network**:
+   - Network Name: `LocalHost Hardhat`
+   - RPC URL: `http://127.0.0.1:8545`
+   - Chain ID: `31337`
+   - Currency: `ETH`
+3. **Import test accounts** into MetaMask:
+   - From Terminal 1 output, copy Account #0 private key
+   - In MetaMask: Account → Import Account → Paste private key
+   - Repeat for Account #1 (for Provider role)
+
+#### Step 5: Use the Application
+
+1. Go to `http://localhost:3000`
+2. Connect MetaMask wallet
+3. Create an SLA:
+   - Fill in SLA details (metric, threshold, duration)
+   - Enter financial terms (payment, stake)
+   - **Important**: Enter provider's wallet address (Account #1)
+   - Review and submit (MetaMask will prompt for confirmation)
+4. Switch to provider account in MetaMask and accept the SLA
 
 ### Production Build
 
@@ -82,22 +146,50 @@ npm run build
 
 Builds all three components (contracts, frontend, backend).
 
+## 🔧 Troubleshooting
+
+### Issue: Contract compilation fails with "You are not inside a Hardhat project"
+
+**Solution**: The `hardhat.config.js` file exists and is properly configured. No action needed.
+
+### Issue: "VITE_CONTRACT_ADDRESS is not defined"
+
+**Solution**: Create `frontend/.env` file with the contract address from deployment.
+
+### Issue: MetaMask shows "Review Alert" instead of transaction details
+
+**Solution**:
+- Ensure you've entered a valid Ethereum address for the provider
+- Check that the contract address in `.env` matches the deployed address
+- Restart the frontend after updating `.env`
+
+### Issue: Port 8545 already in use
+
+**Solution**: Change the port in `hardhat.config.js` or stop the existing process:
+```bash
+lsof -i :8545
+kill -9 <PID>
+```
+
 ## 📁 Folder Details
 
 ### `/frontend`
 
 React-based DApp interface with:
 
-- SLA creation form
+- SLA creation form (3-step wizard)
 - Provider acceptance interface
 - Real-time SLA status monitoring
 - Event listeners for contract updates
 - Dashboard with payment/penalty info
+- MetaMask wallet integration
 
 **Key Files:**
 
-- `src/pages/SLADashboard.jsx` - Main dashboard
-- `src/components/SLAForm.jsx` - SLA creation form
+- `src/pages/CreateSLA.jsx` - SLA creation form with provider address input
+- `src/services/contractService.js` - Ethers.js contract interaction
+- `src/pages/Dashboard.jsx` - Main dashboard
+- `.env` - Configuration (contract address, RPC URL)
 - `src/services/contractService.js` - Ethers.js integration
 - `src/contracts/abi/` - Smart contract ABIs
 
@@ -165,7 +257,7 @@ CREATED → FUNDED → ACTIVE → {BREACHED | SUCCESS}
 | Smart Contract | Core SLA logic & escrow     | Solidity, Hardhat  |
 | Oracle         | Data fetching & updates     | Node.js, Ethers.js |
 
-## ⚙️ Configuration
+## Configuration
 
 ### Environment Variables
 
@@ -186,7 +278,7 @@ REACT_APP_CONTRACT_ADDRESS=deployed_contract_address
 REACT_APP_RPC_URL=http://localhost:8545
 ```
 
-## 🧪 Testing
+## Testing
 
 ### Test Smart Contracts
 
@@ -206,7 +298,7 @@ npm run test:backend
 npm run test
 ```
 
-## 📊 Key Functions
+## Key Functions
 
 ### Smart Contract Functions
 
@@ -231,35 +323,23 @@ npm run test
 - `listenToEvents()` - Watch contract events
 - `updateDashboard()` - Real-time UI updates
 
-## 📝 Diagram References
+## Diagram References
 
 - **Swimlane Diagram**: Shows interactions between User, Frontend, Smart Contract, and Oracle
 - **State Machine Diagram**: SLA state transitions
 - **Sequence Diagram**: Data flow and timing
 - **Activity Diagram**: Process flow with decision points
 
-## 🛠️ Development Workflow
+## Development Workflow
 
 1. **Smart Contracts First**: Deploy and test contracts locally
 2. **Backend Oracle**: Develop and test data fetching logic
 3. **Frontend UI**: Build UI and integrate with contracts via Ethers.js
 4. **Integration Testing**: Test end-to-end flows
 
-## 📚 Additional Resources
+## Additional Resources
 
 - [Hardhat Documentation](https://hardhat.org/docs)
 - [Ethers.js Documentation](https://docs.ethers.org/)
 - [React Documentation](https://react.dev/)
 - [Solidity Documentation](https://docs.soliditylang.org/)
-
-## 🤝 Contributing
-
-1. Create a feature branch
-2. Make your changes
-3. Run tests: `npm run test`
-4. Run formatter: `npm run format`
-5. Submit a pull request
-
-## 📄 License
-
-MIT License - see LICENSE file for details

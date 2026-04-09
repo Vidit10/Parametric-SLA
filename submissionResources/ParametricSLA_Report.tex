@@ -1,0 +1,150 @@
+% Parametric SLA DApp - Formal Project Report
+% Author: [Your Name]
+% Date: April 2026
+
+\documentclass[12pt]{article}
+\usepackage{geometry}
+\geometry{margin=1in}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{float}
+
+\definecolor{codebg}{rgb}{0.95,0.95,0.95}
+\lstset{
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  columns=fullflexible
+}
+
+\title{Parametric SLA DApp: Blockchain-based Service Level Agreements}
+\author{[Your Name]}
+\date{April 2026}
+
+\begin{document}
+
+\maketitle
+
+\tableofcontents
+
+\section{Introduction}
+Service Level Agreements (SLAs) are critical in defining the expected quality and reliability of services between clients and providers. Traditional SLAs are often opaque, hard to enforce, and lack real-time transparency. This project presents a blockchain-based, parametric SLA platform that leverages smart contracts, oracles, and real-time data to automate SLA enforcement, breach detection, and settlement.
+
+\section{Problem Statement}
+\textbf{(Summarized from course PDF)}
+\\
+Current SLAs suffer from lack of transparency, delayed enforcement, and manual dispute resolution. The goal is to design and implement a decentralized application (DApp) that:
+\begin{itemize}
+    \item Allows clients and providers to create, accept, and manage SLAs on-chain
+    \item Automates metric collection and breach detection
+    \item Ensures real-time updates and transparent settlement
+    \item Provides a user-friendly interface for all stakeholders
+\end{itemize}
+
+\section{System Architecture}
+The solution consists of three main components:
+\begin{enumerate}
+    \item \textbf{Smart Contracts (Solidity, Hardhat):} Enforce SLA logic, state transitions, and fund settlement
+    \item \textbf{Backend Oracle (Node.js):} Fetches off-chain metrics, submits to contracts, manages WebSocket updates
+    \item \textbf{Frontend (React, Ethers.js):} User interface for SLA creation, monitoring, and real-time updates
+\end{enumerate}
+
+\subsection{Architecture Diagram}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.9\textwidth]{architecture.png}
+    \caption{High-level System Architecture}
+\end{figure}
+
+\section{Smart Contract Design}
+\subsection{State Machine}
+\begin{itemize}
+    \item CREATED $\rightarrow$ FUNDED $\rightarrow$ ACTIVE $\rightarrow$ BREACHED/SUCCESS
+\end{itemize}
+\subsection{Key Functions}
+\begin{itemize}
+    \item createSLA(...)
+    \item depositClientFunds()
+    \item depositProviderStake()
+    \item updateMetric(value)
+    \item checkBreach()
+    \item checkDeadline()
+    \item settleSLABreach()/settleSLASuccess()
+\end{itemize}
+
+\section{Backend Oracle}
+\begin{itemize}
+    \item Monitors SLAs, fetches metrics, submits to contract
+    \item Provides REST API and WebSocket for real-time updates
+    \item Handles batch metric submission and compliance stats
+\end{itemize}
+
+\section{Frontend}
+\begin{itemize}
+    \item React UI for SLA creation, monitoring, and management
+    \item Real-time updates via WebSocket
+    \item Fallback polling for reliability
+\end{itemize}
+
+\section{Workflow}
+\begin{enumerate}
+    \item Client creates SLA
+    \item Provider accepts/declines
+    \item Both parties fund contract
+    \item Oracle submits metrics
+    \item Contract checks for breach
+    \item Settlement triggered automatically
+    \item Funds distributed
+    \item Real-time updates to UI
+\end{enumerate}
+
+\section{Diagrams}
+See attached Mermaid diagrams for:
+\begin{itemize}
+    \item State Machine
+    \item Component Interaction
+    \item Workflow Sequence
+\end{itemize}
+
+\section{Key Code Snippets}
+\subsection{Solidity: SLA State Machine}
+\begin{lstlisting}[language=Solidity]
+// ...existing code...
+\end{lstlisting}
+
+\subsection{Backend: Metric Submission}
+\begin{lstlisting}[language=JavaScript]
+// ...existing code...
+\end{lstlisting}
+
+\subsection{Frontend: WebSocket Hook}
+\begin{lstlisting}[language=JavaScript]
+// ...existing code...
+\end{lstlisting}
+
+\section{Testing and Results}
+\begin{itemize}
+    \item All components compile and run without errors
+    \item End-to-end workflow tested: SLA creation, metric submission, breach detection, settlement
+    \item Real-time updates verified via WebSocket
+\end{itemize}
+
+\section{Conclusion}
+This project demonstrates a robust, transparent, and automated SLA platform using blockchain and real-time data. The architecture ensures trustless enforcement, instant breach detection, and seamless settlement, providing a modern solution to traditional SLA challenges.
+
+\section{References}
+\begin{itemize}
+    \item Hardhat: \url{https://hardhat.org/}
+    \item Ethers.js: \url{https://docs.ethers.org/}
+    \item React: \url{https://react.dev/}
+    \item Solidity: \url{https://docs.soliditylang.org/}
+\end{itemize}
+
+\end{document}

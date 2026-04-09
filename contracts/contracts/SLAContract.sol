@@ -153,6 +153,41 @@ contract SLAContract {
         }
     }
     
+    // Provider accepts the SLA offer
+    function acceptSLA() public onlyProvider {
+        require(status == SLAStatus.CREATED, "SLA must be in CREATED status to accept");
+        require(clientFunded, "Client funds not deposited yet");
+        require(!providerFunded, "Provider has already funded or accepted");
+        
+        // Deposit provider stake
+        depositProviderStake();
+        
+        emit ProviderAccepted(provider, providerStake);
+    }
+    
+    // Provider declines the SLA offer
+    function declineSLA() public onlyProvider {
+        require(status == SLAStatus.CREATED, "SLA must be in CREATED status to decline");
+        require(!providerFunded, "Cannot decline after funding");
+        
+        // Return client funds
+        if (clientFunded) {
+            (bool success, ) = payable(client).call{value: clientPayment}("");
+            require(success, "Failed to refund client");
+            clientFunded = false;
+        }
+        
+        // Mark as declined
+        status = SLAStatus.DISPUTED; // Use DISPUTED to indicate declined
+        emit ProviderDeclined(provider);
+    }
+    
+    // Event for provider acceptance
+    event ProviderAccepted(address indexed provider, uint256 stake);
+    
+    // Event for provider decline
+    event ProviderDeclined(address indexed provider);
+    
     // Oracle submits metric data with enhanced tracking
     function updateMetric(uint256 _value) public onlyActive notPaused {
         currentMetricValue = _value;
@@ -203,6 +238,22 @@ contract SLAContract {
         }
     }
     
+    // Check if breach should be triggered (provider loses stake)
+    function checkBreach() public onlyActive {
+        require(totalBreaches > 0, "No breaches recorded");
+        
+        if (breachCount >= 3) {
+            status = SLAStatus.BREACHED;
+            emit SLABreached("SLA threshold breached - provider lost stake", block.timestamp);
+            settleSLABreach();
+        }
+    }
+    
+    // Get current breach count
+    function getBreachStatus() public view returns (uint256 current, uint256 total) {
+        return (breachCount, totalBreaches);
+    }
+    
     // Check if SLA period has ended
     function checkDeadline() public onlyActive {
         require(block.timestamp >= startTime + duration, "SLA period not ended");
@@ -221,7 +272,7 @@ contract SLAContract {
         (bool success, ) = client.call{value: totalCompensation}("");
         require(success, "Transfer failed");
         
-        emit FundsDistributed(client, totalCompensation);
+        emit FundsDistributed(client, totalCompensation, "SLA Breach - Provider failed to meet threshold");
     }
     
     // Settle SLA on success (provider gets paid)
@@ -231,7 +282,7 @@ contract SLAContract {
         (bool success, ) = provider.call{value: totalForProvider}("");
         require(success, "Transfer failed");
         
-        emit FundsDistributed(provider, totalForProvider);
+        emit FundsDistributed(provider, totalForProvider, "SLA Success - Provider met all requirements");
     }
     
     // Get contract balance
@@ -342,7 +393,7 @@ contract SLAContract {
     // Get Analytics
     function getAnalytics() public view returns (
         uint256 avgValue,
-        uint256 totalBreaches,
+        uint256 breachCount,
         uint256 breachRate,
         uint256 timeElapsed
     ) {

@@ -53,14 +53,15 @@ async function main() {
     console.log(`   SLA_FACTORY_ADDRESS=${factoryAddress}\n`);
 
     // Save deployment info
+    const gasPrice = await ethers.provider.getFeeData();
     const deploymentInfo = {
       network: network.name,
-      chainId: network.chainId,
+      chainId: Number(network.chainId),
       deployer: deployer.address,
       slaFactory: factoryAddress,
       deploymentTime: new Date().toISOString(),
-      blockNumber: await ethers.provider.getBlockNumber(),
-      gasPrice: (await ethers.provider.getGasPrice()).toString(),
+      blockNumber: (await ethers.provider.getBlockNumber()).toString(),
+      gasPrice: gasPrice.gasPrice ? gasPrice.gasPrice.toString() : "unknown",
     };
 
     const deploymentPath = path.join(__dirname, "../deployments.json");

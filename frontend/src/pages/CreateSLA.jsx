@@ -39,6 +39,7 @@ export default function CreateSLA() {
     duration: "30",
     paymentAmount: "",
     providerStake: "",
+    providerAddress: "",
     description: "",
   });
   const [errors, setErrors] = useState({});
@@ -77,6 +78,10 @@ export default function CreateSLA() {
         newErrors.providerStake = "Provider stake is required";
       if (isNaN(parseFloat(formData.providerStake)))
         newErrors.providerStake = "Stake must be a number";
+      if (!formData.providerAddress)
+        newErrors.providerAddress = "Provider address is required";
+      if (!/^0x[a-fA-F0-9]{40}$/.test(formData.providerAddress))
+        newErrors.providerAddress = "Invalid Ethereum address format";
     }
 
     setErrors(newErrors);
@@ -102,6 +107,7 @@ export default function CreateSLA() {
     try {
       // Call contract service to create SLA
       const txHash = await contractService.createSLA({
+        provider: formData.providerAddress,
         metric: formData.metricType,
         threshold: parseFloat(formData.threshold),
         duration: parseInt(formData.duration),
@@ -289,6 +295,21 @@ export default function CreateSLA() {
                     error={!!errors.providerStake}
                     helperText={
                       errors.providerStake || "Amount provider must stake"
+                    }
+                  />
+                </Grid>
+
+                <Grid item xs={12}>
+                  <TextField
+                    fullWidth
+                    label="Provider Wallet Address"
+                    name="providerAddress"
+                    placeholder="0x..."
+                    value={formData.providerAddress}
+                    onChange={handleInputChange}
+                    error={!!errors.providerAddress}
+                    helperText={
+                      errors.providerAddress || "Ethereum address of the provider"
                     }
                   />
                 </Grid>
