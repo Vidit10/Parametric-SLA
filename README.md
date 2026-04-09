@@ -1,203 +1,253 @@
 # Parametric SLA DApp
 
-A full-stack decentralized application (DApp) for managing Parametric Service Level Agreements (SLAs) on the blockchain. This project combines smart contracts, React frontend, and Oracle integration for automated SLA monitoring and enforcement.
+> **Blockchain-based Service Level Agreements with Smart Contracts, Real-time Monitoring, and Automated Settlement**
 
-## 📋 Project Overview
+A full-stack decentralized application (DApp) for managing parametric SLAs on the blockchain. Combines smart contracts, React frontend, Node.js oracle backend, and IoT integration for trustless SLA enforcement.
 
-The Parametric SLA DApp enables:
+---
 
-- **Smart Contracts**: Solidity-based SLA contracts deployed on Hardhat/Ganache
-- **Frontend**: React application for creating and monitoring SLAs
-- **Oracle**: Node.js script that fetches external data and updates the smart contract
-- **Escrow Management**: Automated payment and penalty distribution
-- **State Machine**: Clear SLA states (CREATED → FUNDED → ACTIVE → BREACHED/SUCCESS)
+## 🎯 What This Does
 
-## 🏗️ Project Structure
+This system automates SLA management by:
+
+1. **Smart Contract Enforcement** - SLA terms encoded as Solidity smart contracts
+2. **Real-time Metrics** - Oracle collects data from APIs, IoT devices (ESP32), or sensors
+3. **Automatic Breach Detection** - Contracts compare metrics against thresholds
+4. **Instant Settlement** - Funds distributed automatically on breach/success
+5. **Complete Transparency** - All transactions and metrics visible on-chain
+6. **Real-time UI Updates** - WebSocket broadcasts changes to connected clients
+
+---
+
+## 🏗️ Architecture Overview
 
 ```
-parametric-sla-dapp/
-├── frontend/              # React DApp UI
-├── backend/              # Node.js Oracle service
-├── contracts/            # Smart contracts & Hardhat environment
-├── .github/              # GitHub-specific files
-├── package.json          # Root package configuration
-└── README.md            # This file
+┌─────────────────────────────────────────────┐
+│         React Frontend (Port 3000)          │
+│  • Create SLAs, Accept/Decline              │
+│  • Real-time metrics & status               │
+│  • WebSocket for live updates               │
+└──────────────┬──────────────────────────────┘
+               │
+┌──────────────┴──────────────────────────────┐
+│      Express Backend (Port 3001)            │
+│  • REST API for metrics & SLAs              │
+│  • WebSocket server for real-time          │
+│  • PostgreSQL database                     │
+│  • Oracle logic for automation             │
+└──────────────┬──────────────────────────────┘
+               │
+┌──────────────┴──────────────────────────────┐
+│   Ethereum Blockchain (Hardhat Local)      │
+│  • SLAContract - manages individual SLAs   │
+│  • SLAFactory - creates new contracts      │
+│  • Events trigger Oracle actions           │
+└─────────────────────────────────────────────┘
+               │
+┌──────────────┴──────────────────────────────┐
+│         External Data Sources               │
+│  • APIs (uptime, latency, etc)             │
+│  • ESP32 sensors (temperature, etc)        │
+│  • Any HTTP endpoint                       │
+└─────────────────────────────────────────────┘
 ```
 
-## 🚀 Quick Start
+---
 
-### Prerequisites
+## 📦 Project Structure
 
-- Node.js v16+
-- npm or yarn
-- Git
-- MetaMask browser extension
+```
+Parametric-SLA/
+├── frontend/                 # React DApp UI
+│   ├── src/pages/           # Main pages (Login, Dashboard, CreateSLA)
+│   ├── src/components/      # Reusable components
+│   ├── src/services/        # Ethers.js integration
+│   ├── src/hooks/           # WebSocket hook
+│   └── src/store/           # Zustand state management
+│
+├── backend/                  # Node.js Oracle service
+│   ├── src/routes/          # API endpoints
+│   ├── src/middleware/      # Auth, error handling
+│   ├── src/websocket.js     # Real-time updates
+│   ├── src/oracle.js        # Metric collection logic
+│   └── config/              # Configuration
+│
+├── contracts/               # Smart contracts
+│   ├── contracts/           # Solidity contracts
+│   │   ├── SLAContract.sol     # Main SLA logic
+│   │   └── SLAFactory.sol      # Factory pattern
+│   ├── scripts/deploy.js    # Deployment script
+│   └── test/               # Contract tests
+│
+├── submissionResources/    # Submission materials (LaTeX, diagrams)
+└── package.json           # Root workspace config
+```
 
-### Installation
+---
 
-1. **Clone the repository**
+## 🚀 Quick Start (2 Minutes)
 
-   ```bash
-   cd ~/Documents/GitHub/Parametric-SLA
-   ```
+See **QUICKSTART.md** for complete setup from scratch (includes ESP32 integration).
 
-2. **Install all dependencies**
-
-   ```bash
-   npm run setup
-   ```
-
-   This command will install dependencies for all three folders (frontend, backend, contracts).
-
-### Development Setup (Complete Guide)
-
-#### Step 1: Deploy Smart Contracts
+### TL;DR - If Already Setup
 
 ```bash
+# Terminal 1: Blockchain
+npm run dev:contracts
+
+# Terminal 2: Backend
+npm run dev:backend
+
+# Terminal 3: Frontend
+npm run dev:frontend
+
+# Then open http://localhost:3000
+```
+
+---
+
+## 💻 System Requirements
+
+- **Node.js** v16+
+- **npm** v8+
+- **Git**
+- **MetaMask** browser extension
+- **PostgreSQL** (optional, for production)
+
+---
+
+## 🔗 Component Documentation
+
+Each folder has detailed docs:
+
+- **`frontend/README.md`** - React setup, structure, and development
+- **`backend/README.md`** - Oracle service, API endpoints, configuration
+- **`contracts/README.md`** - Smart contract design and testing
+
+---
+
+## 📊 Key Features
+
+### Smart Contracts
+✅ State machine (CREATED → FUNDED → ACTIVE → BREACHED/SUCCESS)
+✅ Multi-signature escrow with client funds & provider stake
+✅ Automatic breach detection based on parametric thresholds
+✅ Fund settlement on breach or success
+✅ Emergency pause/resume by admin
+
+### Backend Oracle
+✅ Real-time metric collection from APIs & IoT devices
+✅ WebSocket server for live broadcasts
+✅ REST API with 6+ endpoints
+✅ ESP32 device registration & authentication
+✅ Batch metric submission (up to 100 per request)
+✅ Database logging of all events
+
+### Frontend
+✅ Dual authentication (Email/MetaMask)
+✅ SLA creation with 3-step wizard
+✅ Provider acceptance/decline interface
+✅ Real-time metrics dashboard
+✅ Compliance statistics & charts
+✅ Role-based access (Client/Provider/Admin)
+
+---
+
+## 🔄 Workflow Example
+
+1. **Client** creates SLA with terms:
+   - Metric: Uptime %
+   - Threshold: 99.5%
+   - Duration: 30 days
+   - Payment: 100 USDC
+   - Provider: 0xABC...
+
+2. **Provider** reviews and accepts
+
+3. **Both** deposit funds into escrow
+
+4. **Oracle** monitors uptime metric every 30 seconds
+
+5. **If breach**: Contract automatically:
+   - Detects uptime dropped below 99.5%
+   - Calculates penalty (e.g., 20% of payment)
+   - Distributes funds (client gets refund + penalty, provider keeps stake)
+   - Emits event to update UI in real-time
+
+6. **If success**: After 30 days:
+   - Contract verifies no breaches
+   - Pays provider full amount
+   - Refunds client's deposit
+
+---
+
+## 🛠️ Development Commands
+
+```bash
+# Setup
+npm run setup              # Install all dependencies
+
+# Development (run in parallel terminals)
+npm run dev:contracts     # Start Hardhat node (port 8545)
+npm run dev:backend       # Start Oracle service (port 3001)
+npm run dev:frontend      # Start React app (port 3000)
+
+# Build
+npm run build             # Build all components
+npm run build:contracts   # Contracts only
+npm run build:backend     # Backend only
+npm run build:frontend    # Frontend only
+
+# Testing
+npm run test              # All tests
+npm run test:contracts    # Contract tests
+npm run test:backend      # Backend tests
+
+# Deployment (contracts)
 cd contracts
 npx hardhat run scripts/deploy.js --network localhost
 ```
 
-This will:
-- Compile smart contracts
-- Deploy SLAFactory contract
-- Output the contract address (save this!)
-- Create `deployments.json` with deployment info
+---
 
-**Example output:**
-```
-✅ SLAFactory deployed to: 0x5FC8d32690cc91D4c39d9d3abcBD16989F875707
-```
+## 📚 Complete Guides
 
-#### Step 2: Configure Frontend Environment
+- **QUICKSTART.md** - From scratch setup, ESP32 integration, MetaMask config
+- **API.md** - All REST endpoints, WebSocket messages
+- **ARCHITECTURE.md** - Detailed system design and data flow
 
-Create `frontend/.env`:
+---
 
-```bash
-cd frontend
-cat > .env << EOF
-VITE_CONTRACT_ADDRESS=0x5FC8d32690cc91D4c39d9d3abcBD16989F875707
-VITE_RPC_URL=http://127.0.0.1:8545
-EOF
-```
+## 🔐 Security Notes
 
-Replace the contract address with the one from Step 1.
+- **Local Development**: Uses Hardhat test accounts (never use real keys)
+- **Oracle Execution**: Oracle account must have funds for gas
+- **MetaMask**: Always verify transaction details before signing
+- **API Keys**: Store securely in `.env`, never commit to git
 
-#### Step 3: Start Three Services (in separate terminals)
+---
 
-**Terminal 1: Smart Contract Node**
+## 🤝 Contributing
 
-```bash
-npm run dev:contracts
-```
+1. Create feature branch: `git checkout -b feature/name`
+2. Commit changes: `git commit -am 'Add feature'`
+3. Push to branch: `git push origin feature/name`
+4. Submit pull request
 
-Starts a local Hardhat blockchain node on `http://localhost:8545`.
+---
 
-Expected output:
-```
-Started HTTP and WebSocket JSON-RPC server at http://127.0.0.1:8545/
-```
+## 📄 License
 
-**Terminal 2: Oracle Backend**
+MIT - See LICENSE file for details
 
-```bash
-npm run dev:backend
-```
+---
 
-Starts the Node.js Oracle service that monitors and updates SLAs on port `3001`.
+## 📞 Support
 
-**Terminal 3: React Frontend**
-
-```bash
-npm run dev:frontend
-```
-
-Starts the React development server on `http://localhost:3000`.
-
-#### Step 4: Connect MetaMask
-
-1. Open MetaMask in your browser
-2. **Add custom network**:
-   - Network Name: `LocalHost Hardhat`
-   - RPC URL: `http://127.0.0.1:8545`
-   - Chain ID: `31337`
-   - Currency: `ETH`
-3. **Import test accounts** into MetaMask:
-   - From Terminal 1 output, copy Account #0 private key
-   - In MetaMask: Account → Import Account → Paste private key
-   - Repeat for Account #1 (for Provider role)
-
-#### Step 5: Use the Application
-
-1. Go to `http://localhost:3000`
-2. Connect MetaMask wallet
-3. Create an SLA:
-   - Fill in SLA details (metric, threshold, duration)
-   - Enter financial terms (payment, stake)
-   - **Important**: Enter provider's wallet address (Account #1)
-   - Review and submit (MetaMask will prompt for confirmation)
-4. Switch to provider account in MetaMask and accept the SLA
-
-### Production Build
-
-```bash
-npm run build
-```
-
-Builds all three components (contracts, frontend, backend).
-
-## 🔧 Troubleshooting
-
-### Issue: Contract compilation fails with "You are not inside a Hardhat project"
-
-**Solution**: The `hardhat.config.js` file exists and is properly configured. No action needed.
-
-### Issue: "VITE_CONTRACT_ADDRESS is not defined"
-
-**Solution**: Create `frontend/.env` file with the contract address from deployment.
-
-### Issue: MetaMask shows "Review Alert" instead of transaction details
-
-**Solution**:
-- Ensure you've entered a valid Ethereum address for the provider
-- Check that the contract address in `.env` matches the deployed address
-- Restart the frontend after updating `.env`
-
-### Issue: Port 8545 already in use
-
-**Solution**: Change the port in `hardhat.config.js` or stop the existing process:
-```bash
-lsof -i :8545
-kill -9 <PID>
-```
-
-## 📁 Folder Details
-
-### `/frontend`
-
-React-based DApp interface with:
-
-- SLA creation form (3-step wizard)
-- Provider acceptance interface
-- Real-time SLA status monitoring
-- Event listeners for contract updates
-- Dashboard with payment/penalty info
-- MetaMask wallet integration
-
-**Key Files:**
-
-- `src/pages/CreateSLA.jsx` - SLA creation form with provider address input
-- `src/services/contractService.js` - Ethers.js contract interaction
-- `src/pages/Dashboard.jsx` - Main dashboard
-- `.env` - Configuration (contract address, RPC URL)
-- `src/services/contractService.js` - Ethers.js integration
-- `src/contracts/abi/` - Smart contract ABIs
-
-### `/backend`
-
-Node.js Oracle service with:
-
-- Data fetching from external APIs or sensors
+For issues or questions:
+1. Check troubleshooting in QUICKSTART.md
+2. Review relevant README in `/frontend`, `/backend`, or `/contracts`
+3. Check ARCHITECTURE.md for technical details
 - Smart contract interaction via Ethers.js
 - Metric validation and submission
 - Scheduled monitoring and updates
