@@ -6,6 +6,28 @@ import { ethers } from "ethers";
 
 const router = express.Router();
 
+const ensureAdmin = (req, res) => {
+  if (req.user?.role !== "admin") {
+    res.status(403).json({ error: "Admin access required" });
+    return false;
+  }
+  return true;
+};
+
+const getRpcProvider = () => {
+  const rpcUrl = process.env.RPC_URL || "http://127.0.0.1:7545";
+  return new ethers.JsonRpcProvider(rpcUrl);
+};
+
+const getOracleSigner = () => {
+  const provider = getRpcProvider();
+  const privateKey = process.env.ORACLE_PRIVATE_KEY;
+  if (!privateKey) {
+    throw new Error("ORACLE_PRIVATE_KEY is not configured");
+  }
+  return new ethers.Wallet(privateKey, provider);
+};
+
 /**
  * Get all SLAs for a user
  */
@@ -28,6 +50,28 @@ router.get("/list", authMiddleware, async (req, res) => {
   } catch (error) {
     logger.error(`Error fetching SLAs: ${error.message}`);
     res.status(500).json({ error: "Failed to fetch SLAs" });
+  }
+});
+
+/**
+ * Get all SLAs (admin only)
+ */
+router.get("/list-all", authMiddleware, async (req, res) => {
+  try {
+    if (!ensureAdmin(req, res)) return;
+
+    const slas = await db.getAllSLAs();
+    res.json({
+      success: true,
+      count: slas.length,
+      slas: slas.map((sla) => ({
+        ...sla,
+        createdAt: new Date(sla.created_at),
+      })),
+    });
+  } catch (error) {
+    logger.error(`Error fetching all SLAs: ${error.message}`);
+    res.status(500).json({ error: "Failed to fetch all SLAs" });
   }
 });
 
@@ -248,12 +292,15 @@ router.post("/events", authMiddleware, async (req, res) => {
 
     // Update SLA status based on event
     let newStatus = null;
-    if (eventType === "PROVIDER_ACCEPTED") {
-      newStatus = "FUNDED";
-    } else if (eventType === "PROVIDER_DECLINED") {
+    if (eventType === "PROVIDER_DECLINED") {
       newStatus = "DECLINED";
-    } else if (eventType === "CLIENT_FUNDED" && eventType === "PROVIDER_FUNDED") {
-      newStatus = "ACTIVE";
+    } else if (eventType === "PROVIDER_ACCEPTED") {
+      newStatus = "FUNDED";
+    } else if (eventType === "CLIENT_FUNDED" || eventType === "PROVIDER_FUNDED") {
+      const history = await db.getSLAEvents(slaAddress, 200);
+      const hasClientFunding = history.some((evt) => evt.event_type === "CLIENT_FUNDED");
+      const hasProviderFunding = history.some((evt) => evt.event_type === "PROVIDER_FUNDED");
+      newStatus = hasClientFunding && hasProviderFunding ? "ACTIVE" : "FUNDED";
     }
 
     if (newStatus) {
@@ -459,6 +506,158 @@ router.post("/:slaId/check-breach", authMiddleware, async (req, res) => {
   } catch (error) {
     logger.error(`Failed to check breach: ${error.message}`);
     res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * Admin settlement controller
+ * POST /api/sla/:slaId/admin-settle
+ * body: { decision: "BREACHED" | "SUCCESS" }
+ */
+router.post("/:slaId/admin-settle", authMiddleware, async (req, res) => {
+  try {
+    if (!ensureAdmin(req, res)) return;
+
+    const { slaId } = req.params;
+    const { decision } = req.body;
+
+    if (!["BREACHED", "SUCCESS"].includes(decision)) {
+      return res.status(400).json({ error: "decision must be BREACHED or SUCCESS" });
+    }
+
+    const sla = await db.getSLARecord(slaId);
+    if (!sla) {
+      return res.status(404).json({ error: "SLA not found" });
+    }
+
+    if (!ethers.isAddress(slaId)) {
+      return res.status(400).json({ error: "SLA address is not on-chain yet; cannot settle" });
+    }
+
+    const signer = getOracleSigner();
+    const contract = new ethers.Contract(
+      slaId,
+      [
+        "function client() public view returns (address)",
+        "function provider() public view returns (address)",
+        "function arbitrator() public view returns (address)",
+        "function status() public view returns (uint8)",
+        "function disputeStatus() public view returns (uint8)",
+        "function initiateSLADispute(string memory _reason) public",
+        "function resolveDispute(bool _isClientWinner) public",
+        "function adminSettle(bool _isClientWinner, string memory _reason) public",
+        "function checkBreach() public",
+        "function checkDeadline() public",
+      ],
+      signer,
+    );
+
+    let tx = null;
+    let receipt = null;
+    let executionMode = "CONDITION_BASED";
+    const totalPool = Number(sla.payment_amount || 0) + Number(sla.provider_stake || 0);
+    let contractBalanceWei = "0";
+
+    try {
+      const onChainBalance = await signer.provider.getBalance(slaId);
+      contractBalanceWei = onChainBalance.toString();
+    } catch {
+      contractBalanceWei = "0";
+    }
+
+    // 1) Try standard condition-based settlement first
+    try {
+      if (decision === "BREACHED") {
+        tx = await contract.checkBreach();
+      } else {
+        tx = await contract.checkDeadline();
+      }
+    } catch (conditionErr) {
+      // 2) Try explicit admin override if contract supports it
+      try {
+        const reason =
+          decision === "BREACHED"
+            ? "Admin override settlement: breached"
+            : "Admin override settlement: successful";
+        tx = await contract.adminSettle(decision === "BREACHED", reason);
+        executionMode = "ADMIN_OVERRIDE";
+      } catch (adminOverrideErr) {
+        // 3) Fallback to dispute resolution only if signer equals legacy arbitrator/client
+        try {
+          const onChainClient = (await contract.client()).toLowerCase();
+          const signerAddress = signer.address.toLowerCase();
+
+          if (signerAddress !== onChainClient) {
+            throw new Error(
+              `Fallback dispute resolution requires arbitrator/client signer (${onChainClient}), but current signer is ${signer.address}.`,
+            );
+          }
+
+          const currentDisputeStatus = Number(await contract.disputeStatus()); // 0 NONE, 1 PENDING
+          if (currentDisputeStatus !== 1) {
+            const reason =
+              decision === "BREACHED"
+                ? "Admin override: settle as breached"
+                : "Admin override: settle as successful";
+            const initTx = await contract.initiateSLADispute(reason);
+            await initTx.wait();
+          }
+
+          tx = await contract.resolveDispute(decision === "BREACHED");
+          executionMode = "DISPUTE_FALLBACK";
+        } catch (disputeErr) {
+          const onChainArbitrator = (await contract.arbitrator()).toLowerCase();
+          const signerAddress = signer.address.toLowerCase();
+          throw new Error(
+            `Escrow-only settlement failed. No external wallet payout is allowed. Contract balance is ${ethers.formatEther(contractBalanceWei)} ETH, expected escrow pool is ${totalPool} ETH. Condition error: ${conditionErr.message}. Admin override error: ${adminOverrideErr.message}. Dispute fallback error: ${disputeErr.message}. Current signer: ${signer.address}. Contract arbitrator: ${onChainArbitrator}. Legacy dispute fallback requires client signer: ${await contract.client()}.`,
+          );
+        }
+      }
+    }
+
+    if (!receipt) {
+      receipt = await tx.wait();
+    }
+
+    const nextStatus = decision === "BREACHED" ? "BREACHED" : "SUCCESS";
+    await db.updateSLAStatus(slaId, nextStatus, new Date());
+    await db.recordEvent({
+      slaAddress: slaId,
+      eventType: `ADMIN_SETTLED_${nextStatus}`,
+      provider: sla.provider_address,
+      client: sla.client_address,
+      details: {
+        decision,
+        admin: req.user.address,
+        transactionHash: receipt.transactionHash,
+        executionMode,
+      },
+    });
+
+    res.json({
+      success: true,
+      message: `SLA settled as ${nextStatus}`,
+      transactionHash: receipt.transactionHash,
+      status: nextStatus,
+      executionMode,
+      payout: {
+        clientReceives: nextStatus === "BREACHED" ? totalPool : 0,
+        providerReceives: nextStatus === "SUCCESS" ? totalPool : 0,
+      },
+      escrow: {
+        contractAddress: slaId,
+        contractBalanceWei,
+        contractBalanceEth: ethers.formatEther(contractBalanceWei),
+      },
+      note: "Settlement executed from SLA escrow only. No admin/oracle wallet payout path is used.",
+    });
+  } catch (error) {
+    logger.error(`Admin settle failed: ${error.message}`);
+    res.status(500).json({
+      error:
+        "Settlement could not be executed on-chain for selected decision. This contract only allows breach/success settlement when its conditions are met.",
+      details: error.message,
+    });
   }
 });
 

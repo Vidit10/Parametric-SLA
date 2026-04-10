@@ -13,6 +13,7 @@ import Login from "./pages/Login";
 import AdminDashboard from "./pages/AdminDashboard";
 import AdminAnalytics from "./pages/AdminAnalytics";
 import AdminUsers from "./pages/AdminUsers";
+import AdminContractController from "./pages/AdminContractController";
 import ClientDashboard from "./pages/ClientDashboard";
 import CreateSLA from "./pages/CreateSLA";
 import Dashboard from "./pages/Dashboard";
@@ -189,6 +190,17 @@ function App() {
               <ProtectedRoute requiredRole="admin">
                 <AppLayout>
                   <AdminUsers />
+                </AppLayout>
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/admin/contracts"
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <AppLayout>
+                  <AdminContractController />
                 </AppLayout>
               </ProtectedRoute>
             }

@@ -193,6 +193,10 @@ export default function SLAList() {
           throw new Error("Resolved SLA address is invalid");
         }
       }
+
+      if ((sla.provider_address || "").toLowerCase() !== (userAddress || "").toLowerCase()) {
+        throw new Error(`Wrong wallet connected. Please switch to provider wallet ${sla.provider_address}.`);
+      }
       
       console.log("📋 Accepting SLA - Depositing provider stake:", sla.provider_stake, "ETH");
       

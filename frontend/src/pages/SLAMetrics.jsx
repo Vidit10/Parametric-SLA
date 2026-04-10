@@ -23,14 +23,24 @@ import TrendingUpIcon from "@mui/icons-material/TrendingUp";
 import TrendingDownIcon from "@mui/icons-material/TrendingDown";
 import AssignmentIcon from "@mui/icons-material/Assignment";
 import { useWebSocket } from "../hooks/useWebSocket";
+import useAuthStore from "../store/authStore";
+
+const createRandomMetricValue = (threshold) => {
+  const minValue = Math.max(1, Math.floor(threshold * 0.75));
+  const maxValue = Math.ceil(threshold * 1.25);
+  return Math.floor(Math.random() * (maxValue - minValue + 1)) + minValue;
+};
 
 export default function SLAMetrics() {
   const { slaAddress } = useParams();
+  const { token } = useAuthStore();
   const [slaData, setSLAData] = useState(null);
   const [metrics, setMetrics] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [sampleMode, setSampleMode] = useState(true);
   const wsHookRef = useRef(null);
+  const fallbackBaseTimeRef = useRef(Date.now());
 
   // Initialize WebSocket
   const ws = useWebSocket("ws://localhost:3001");
@@ -68,8 +78,30 @@ export default function SLAMetrics() {
       }
     });
 
-    // Fallback polling every 5 seconds if WebSocket not available
-    const interval = setInterval(loadSLAMetrics, 5000);
+    // Live sample updates so analytics keep changing over time
+    const interval = setInterval(() => {
+      if (!sampleMode) {
+        return;
+      }
+
+      setMetrics((prev) => {
+        if (!prev || prev.length === 0 || !slaData?.threshold) {
+          return prev;
+        }
+
+        const value = createRandomMetricValue(slaData.threshold);
+        const status = value <= slaData.threshold ? "PASS" : "FAIL";
+
+        const nextMetric = {
+          id: Date.now(),
+          timestamp: new Date(),
+          value,
+          status,
+        };
+
+        return [nextMetric, ...prev].slice(0, 100);
+      });
+    }, 3000);
 
     return () => {
       clearInterval(interval);
@@ -78,13 +110,89 @@ export default function SLAMetrics() {
       unsubscribeBreach();
       ws.unsubscribeFromSLA(slaAddress);
     };
-  }, [slaAddress, ws]);
+  }, [slaAddress, ws, sampleMode, slaData?.threshold]);
 
   const loadSLAMetrics = async () => {
     try {
       setLoading(true);
 
-      // Mock SLA data
+      let loadedFromBackend = false;
+
+      if (token && slaAddress) {
+        try {
+          const [detailsResponse, historyResponse] = await Promise.all([
+            fetch(`${import.meta.env.VITE_API_BASE_URL || "http://localhost:3001"}/api/sla/${slaAddress}`, {
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${token}`,
+              },
+            }),
+            fetch(`${import.meta.env.VITE_API_BASE_URL || "http://localhost:3001"}/api/sla/${slaAddress}/history`, {
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${token}`,
+              },
+            }),
+          ]);
+
+          if (detailsResponse.ok) {
+            const detailsData = await detailsResponse.json();
+            const historyData = historyResponse.ok ? await historyResponse.json() : { history: [] };
+
+            const sla = detailsData?.sla;
+            if (sla) {
+              const acceptedEvent = (historyData.history || []).find(
+                (item) => item.event === "PROVIDER_ACCEPTED" || item.event === "PROVIDER_FUNDED",
+              );
+
+              const backendMetrics = (sla.metrics || []).map((metric, idx) => ({
+                id: metric.id || idx + 1,
+                timestamp: metric.metric_timestamp || metric.timestamp || new Date().toISOString(),
+                value: Number(metric.metric_value ?? metric.value ?? 0),
+                status:
+                  typeof metric.passes_threshold === "boolean"
+                    ? metric.passes_threshold
+                      ? "PASS"
+                      : "FAIL"
+                    : Number(metric.metric_value ?? metric.value ?? 0) <= Number(sla.threshold)
+                      ? "PASS"
+                      : "FAIL",
+              }));
+
+              setSLAData({
+                id: sla.id,
+                address: sla.sla_address || slaAddress,
+                client: sla.client_address,
+                provider: sla.provider_address,
+                metric: sla.metric_name || "SLA Metric",
+                unit: sla.metric_unit || "units",
+                threshold: Number(sla.threshold || 0),
+                payment: Number(sla.payment_amount || 0),
+                stake: Number(sla.provider_stake || 0),
+                status: sla.status || "ACTIVE",
+                createdAt: sla.created_at || null,
+                acceptedAt: acceptedEvent?.timestamp || null,
+                successCriteria: `${sla.metric_name || "Metric"} must stay within threshold`,
+              });
+
+              setMetrics(backendMetrics);
+              setSampleMode(backendMetrics.length === 0);
+              loadedFromBackend = true;
+            }
+          }
+        } catch {
+          loadedFromBackend = false;
+        }
+      }
+
+      if (loadedFromBackend) {
+        setError(null);
+        return;
+      }
+
+      const baseTime = fallbackBaseTimeRef.current;
+
+      // Stable fallback SLA data (no drifting timestamps)
       const mockSLA = {
         id: 1,
         address: slaAddress || "0x5555...",
@@ -96,70 +204,70 @@ export default function SLAMetrics() {
         payment: 10,
         stake: 5,
         status: "ACTIVE",
-        createdAt: new Date(Date.now() - 86400000),
-        acceptedAt: new Date(Date.now() - 82800000),
+        createdAt: new Date(baseTime - 86400000),
+        acceptedAt: new Date(baseTime - 82800000),
         successCriteria: "Average response time < 200ms",
       };
 
-      // Mock metrics data
+      // Fallback metrics data
       const mockMetrics = [
         {
           id: 1,
-          timestamp: new Date(Date.now() - 600000),
+          timestamp: new Date(baseTime - 600000),
           value: 150,
           status: "PASS",
         },
         {
           id: 2,
-          timestamp: new Date(Date.now() - 540000),
+          timestamp: new Date(baseTime - 540000),
           value: 180,
           status: "PASS",
         },
         {
           id: 3,
-          timestamp: new Date(Date.now() - 480000),
+          timestamp: new Date(baseTime - 480000),
           value: 195,
           status: "PASS",
         },
         {
           id: 4,
-          timestamp: new Date(Date.now() - 420000),
+          timestamp: new Date(baseTime - 420000),
           value: 210,
           status: "FAIL",
         },
         {
           id: 5,
-          timestamp: new Date(Date.now() - 360000),
+          timestamp: new Date(baseTime - 360000),
           value: 205,
           status: "FAIL",
         },
         {
           id: 6,
-          timestamp: new Date(Date.now() - 300000),
+          timestamp: new Date(baseTime - 300000),
           value: 190,
           status: "PASS",
         },
         {
           id: 7,
-          timestamp: new Date(Date.now() - 240000),
+          timestamp: new Date(baseTime - 240000),
           value: 175,
           status: "PASS",
         },
         {
           id: 8,
-          timestamp: new Date(Date.now() - 180000),
+          timestamp: new Date(baseTime - 180000),
           value: 160,
           status: "PASS",
         },
         {
           id: 9,
-          timestamp: new Date(Date.now() - 120000),
+          timestamp: new Date(baseTime - 120000),
           value: 185,
           status: "PASS",
         },
         {
           id: 10,
-          timestamp: new Date(Date.now() - 60000),
+          timestamp: new Date(baseTime - 60000),
           value: 198,
           status: "PASS",
         },
@@ -167,6 +275,7 @@ export default function SLAMetrics() {
 
       setSLAData(mockSLA);
       setMetrics(mockMetrics);
+      setSampleMode(true);
       setError(null);
     } catch (err) {
       console.error("Failed to load SLA metrics:", err);
@@ -228,6 +337,13 @@ export default function SLAMetrics() {
             label={`Threshold: ${slaData?.threshold}${slaData?.unit}`}
             variant="outlined"
           />
+          {sampleMode && (
+            <Chip
+              label="Live Sample Mode"
+              color="info"
+              variant="outlined"
+            />
+          )}
         </Box>
       </Box>
 
@@ -330,11 +446,11 @@ export default function SLAMetrics() {
             <Grid item xs={12} sm={6}>
               <Typography variant="body2" color="textSecondary">
                 <strong>Created:</strong>{" "}
-                {new Date(slaData?.createdAt).toLocaleString()}
+                {slaData?.createdAt ? new Date(slaData.createdAt).toLocaleString() : "N/A"}
               </Typography>
               <Typography variant="body2" color="textSecondary" sx={{ mt: 1 }}>
                 <strong>Accepted:</strong>{" "}
-                {new Date(slaData?.acceptedAt).toLocaleString()}
+                {slaData?.acceptedAt ? new Date(slaData.acceptedAt).toLocaleString() : "Not accepted yet"}
               </Typography>
             </Grid>
           </Grid>

@@ -1,7 +1,7 @@
 {
   "counters": {
     "metrics": 2,
-    "events": 20,
+    "events": 69,
     "esp32": 0,
     "training": 0,
     "compliance": 0
@@ -19,13 +19,13 @@
       "duration": 2592000,
       "payment_amount": 5,
       "provider_stake": 2,
-      "status": "FUNDED",
+      "status": "BREACHED",
       "transaction_hash": null,
       "created_block_number": 0,
       "settlement_status": null,
-      "settled_at": null,
+      "settled_at": "2026-04-10T16:37:26.425Z",
       "created_at": "2026-04-10T00:00:00.000Z",
-      "updated_at": "2026-04-10T10:52:26.875Z"
+      "updated_at": "2026-04-10T16:37:26.425Z"
     },
     {
       "id": "sla-788ef581-d0ec-4358-b615-afdcbeb5b9d5",
@@ -83,6 +83,158 @@
       "settled_at": null,
       "created_at": "2026-04-10T15:27:44.049Z",
       "updated_at": "2026-04-10T15:28:36.002Z"
+    },
+    {
+      "id": "sla-c3f00d43-3882-4f49-a58d-29db11da037b",
+      "sla_address": "0xdDf3Ad05FCd4E886D4A3b27bFf16968878A25Dcc",
+      "client_address": "0x5fb878C36134866B8F1A1335B415F6579C447DC8",
+      "provider_address": "0x1CE99303037BEcF68CCD30b9CDe260C45E779338",
+      "metric_name": "uptime",
+      "metric_unit": "percentage",
+      "threshold": 97,
+      "duration": 30,
+      "payment_amount": 12,
+      "provider_stake": 2,
+      "status": "SUCCESS",
+      "transaction_hash": null,
+      "created_block_number": 4,
+      "settlement_status": null,
+      "settled_at": "2026-04-10T16:49:09.903Z",
+      "created_at": "2026-04-10T15:41:29.576Z",
+      "updated_at": "2026-04-10T16:49:09.904Z"
+    },
+    {
+      "id": "sla-80644002-ff2e-421f-8019-b27f9b62e8bb",
+      "sla_address": "0x4508A7Bbe1c7aaD0Acc98ba8622173B234Ff2c59",
+      "client_address": "0x8A2755CcB2C9fC421481494D290AB3849e3a43aA",
+      "provider_address": "0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10",
+      "metric_name": "latency",
+      "metric_unit": "percentage",
+      "threshold": 12,
+      "duration": 30,
+      "payment_amount": 1,
+      "provider_stake": 3,
+      "status": "FUNDED",
+      "transaction_hash": null,
+      "created_block_number": 5,
+      "settlement_status": null,
+      "settled_at": null,
+      "created_at": "2026-04-10T16:51:01.192Z",
+      "updated_at": "2026-04-10T16:55:12.683Z"
+    },
+    {
+      "id": "sla-5c468b68-b382-498b-b43f-13aaacc5be95",
+      "sla_address": "0xe18d10d83a7BEEdAe77D24a650eDCceEc3Ed2F35",
+      "client_address": "0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10",
+      "provider_address": "0x8A2755CcB2C9fC421481494D290AB3849e3a43aA",
+      "metric_name": "throughput",
+      "metric_unit": "percentage",
+      "threshold": 90,
+      "duration": 30,
+      "payment_amount": 0,
+      "provider_stake": 3,
+      "status": "DECLINED",
+      "transaction_hash": null,
+      "created_block_number": 7,
+      "settlement_status": null,
+      "settled_at": null,
+      "created_at": "2026-04-10T16:55:44.232Z",
+      "updated_at": "2026-04-10T16:56:05.622Z"
+    },
+    {
+      "id": "sla-f4f42fa4-f468-4fe6-a21e-7c5023860fbe",
+      "sla_address": "0x498c144a5ff3715975a5ed7c79fA41d240B85F61",
+      "client_address": "0x8A2755CcB2C9fC421481494D290AB3849e3a43aA",
+      "provider_address": "0x24C230e98AE6a5c0B8e74a301442105753aa241A",
+      "metric_name": "latency",
+      "metric_unit": "percentage",
+      "threshold": 10,
+      "duration": 30,
+      "payment_amount": 0,
+      "provider_stake": 2,
+      "status": "SUCCESS",
+      "transaction_hash": null,
+      "created_block_number": 8,
+      "settlement_status": null,
+      "settled_at": "2026-04-10T17:33:25.910Z",
+      "created_at": "2026-04-10T16:57:35.422Z",
+      "updated_at": "2026-04-10T17:33:25.910Z"
+    },
+    {
+      "id": "sla-8ea04a3b-973f-4044-82eb-e2d65d52aa15",
+      "sla_address": "0xF642bf27BEbBe4Bd696D1790aBdae55d7f4D0168",
+      "client_address": "0x24C230e98AE6a5c0B8e74a301442105753aa241A",
+      "provider_address": "0x8A2755CcB2C9fC421481494D290AB3849e3a43aA",
+      "metric_name": "uptime",
+      "metric_unit": "percentage",
+      "threshold": 96,
+      "duration": 30,
+      "payment_amount": 2,
+      "provider_stake": 3,
+      "status": "SUCCESS",
+      "transaction_hash": null,
+      "created_block_number": 11,
+      "settlement_status": null,
+      "settled_at": "2026-04-10T17:12:59.907Z",
+      "created_at": "2026-04-10T17:08:29.725Z",
+      "updated_at": "2026-04-10T17:12:59.908Z"
+    },
+    {
+      "id": "sla-9eb6846b-97a9-4214-8648-1a436070d57d",
+      "sla_address": "0x7DD8eB081405A6b04BA46376749D5a7B861e893A",
+      "client_address": "0x8A2755CcB2C9fC421481494D290AB3849e3a43aA",
+      "provider_address": "0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10",
+      "metric_name": "uptime",
+      "metric_unit": "percentage",
+      "threshold": 98,
+      "duration": 30,
+      "payment_amount": 20,
+      "provider_stake": 2,
+      "status": "FUNDED",
+      "transaction_hash": null,
+      "created_block_number": 19,
+      "settlement_status": null,
+      "settled_at": null,
+      "created_at": "2026-04-10T17:13:51.674Z",
+      "updated_at": "2026-04-10T17:13:54.347Z"
+    },
+    {
+      "id": "sla-a7297a40-d374-4f3b-ba04-e3e9862ea5ef",
+      "sla_address": "0xdb4c8e867031b8D8d44e368D229619ea029EF3a4",
+      "client_address": "0x8A2755CcB2C9fC421481494D290AB3849e3a43aA",
+      "provider_address": "0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10",
+      "metric_name": "uptime",
+      "metric_unit": "percentage",
+      "threshold": 98,
+      "duration": 30,
+      "payment_amount": 2,
+      "provider_stake": 3,
+      "status": "FUNDED",
+      "transaction_hash": null,
+      "created_block_number": 22,
+      "settlement_status": null,
+      "settled_at": null,
+      "created_at": "2026-04-10T17:30:50.133Z",
+      "updated_at": "2026-04-10T17:31:29.101Z"
+    },
+    {
+      "id": "sla-eb4a9c23-bb10-4184-ad99-1a7839e3d789",
+      "sla_address": "0xdFc581e6fAB3f2a16B8102726094F7b543e42cC9",
+      "client_address": "0x8A2755CcB2C9fC421481494D290AB3849e3a43aA",
+      "provider_address": "0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10",
+      "metric_name": "uptime",
+      "metric_unit": "percentage",
+      "threshold": 98,
+      "duration": 30,
+      "payment_amount": 2,
+      "provider_stake": 3,
+      "status": "SUCCESS",
+      "transaction_hash": null,
+      "created_block_number": 23,
+      "settlement_status": null,
+      "settled_at": "2026-04-10T17:32:54.354Z",
+      "created_at": "2026-04-10T17:30:54.925Z",
+      "updated_at": "2026-04-10T17:32:54.355Z"
     }
   ],
   "metrics_data": [
@@ -295,6 +447,608 @@
       "metadata": "{}",
       "event_timestamp": "2026-04-10T15:28:35.997Z",
       "created_at": "2026-04-10T15:28:35.997Z"
+    },
+    {
+      "id": 21,
+      "sla_address": "0xdDf3Ad05FCd4E886D4A3b27bFf16968878A25Dcc",
+      "event_type": "SLA_CREATED",
+      "event_description": "{}",
+      "actor_address": "0x1CE99303037BEcF68CCD30b9CDe260C45E779338",
+      "metadata": "{}",
+      "event_timestamp": "2026-04-10T15:41:29.582Z",
+      "created_at": "2026-04-10T15:41:29.582Z"
+    },
+    {
+      "id": 22,
+      "sla_address": "0xdDf3Ad05FCd4E886D4A3b27bFf16968878A25Dcc",
+      "event_type": "PROVIDER_FUNDED",
+      "event_description": "{\"amount\":\"2\"}",
+      "actor_address": "0x1CE99303037BEcF68CCD30b9CDe260C45E779338",
+      "metadata": "{\"amount\":\"2\"}",
+      "event_timestamp": "2026-04-10T15:42:49.064Z",
+      "created_at": "2026-04-10T15:42:49.064Z"
+    },
+    {
+      "id": 23,
+      "sla_address": "0xdDf3Ad05FCd4E886D4A3b27bFf16968878A25Dcc",
+      "event_type": "PROVIDER_ACCEPTED",
+      "event_description": "{}",
+      "actor_address": "0x1ce99303037becf68ccd30b9cde260c45e779338",
+      "metadata": "{}",
+      "event_timestamp": "2026-04-10T15:42:49.069Z",
+      "created_at": "2026-04-10T15:42:49.069Z"
+    },
+    {
+      "id": 24,
+      "sla_address": "0x0000000000000000000000000000000000000001",
+      "event_type": "ADMIN_SETTLED_BREACHED",
+      "event_description": "{\"decision\":\"BREACHED\",\"admin\":\"0x198af0204913587c54cFc574afDf129DA845F123\"}",
+      "actor_address": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+      "metadata": {
+        "decision": "BREACHED",
+        "admin": "0x198af0204913587c54cFc574afDf129DA845F123"
+      },
+      "event_timestamp": "2026-04-10T16:37:22.222Z",
+      "created_at": "2026-04-10T16:37:22.222Z"
+    },
+    {
+      "id": 25,
+      "sla_address": "0x0000000000000000000000000000000000000001",
+      "event_type": "ADMIN_SETTLED_BREACHED",
+      "event_description": "{\"decision\":\"BREACHED\",\"admin\":\"0x198af0204913587c54cFc574afDf129DA845F123\"}",
+      "actor_address": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+      "metadata": {
+        "decision": "BREACHED",
+        "admin": "0x198af0204913587c54cFc574afDf129DA845F123"
+      },
+      "event_timestamp": "2026-04-10T16:37:26.426Z",
+      "created_at": "2026-04-10T16:37:26.426Z"
+    },
+    {
+      "id": 26,
+      "sla_address": "0xdDf3Ad05FCd4E886D4A3b27bFf16968878A25Dcc",
+      "event_type": "ADMIN_SETTLED_BREACHED",
+      "event_description": "{\"decision\":\"BREACHED\",\"admin\":\"0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F\"}",
+      "actor_address": "0x1CE99303037BEcF68CCD30b9CDe260C45E779338",
+      "metadata": {
+        "decision": "BREACHED",
+        "admin": "0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F"
+      },
+      "event_timestamp": "2026-04-10T16:49:05.657Z",
+      "created_at": "2026-04-10T16:49:05.657Z"
+    },
+    {
+      "id": 27,
+      "sla_address": "0xdDf3Ad05FCd4E886D4A3b27bFf16968878A25Dcc",
+      "event_type": "ADMIN_SETTLED_SUCCESS",
+      "event_description": "{\"decision\":\"SUCCESS\",\"admin\":\"0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F\"}",
+      "actor_address": "0x1CE99303037BEcF68CCD30b9CDe260C45E779338",
+      "metadata": {
+        "decision": "SUCCESS",
+        "admin": "0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F"
+      },
+      "event_timestamp": "2026-04-10T16:49:09.904Z",
+      "created_at": "2026-04-10T16:49:09.904Z"
+    },
+    {
+      "id": 29,
+      "sla_address": "0x4508A7Bbe1c7aaD0Acc98ba8622173B234Ff2c59",
+      "event_type": "SLA_CREATED",
+      "event_description": "{}",
+      "actor_address": "0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10",
+      "metadata": "{}",
+      "event_timestamp": "2026-04-10T16:51:01.200Z",
+      "created_at": "2026-04-10T16:51:01.200Z"
+    },
+    {
+      "id": 30,
+      "sla_address": "0x4508A7Bbe1c7aaD0Acc98ba8622173B234Ff2c59",
+      "event_type": "PROVIDER_FUNDED",
+      "event_description": "{\"amount\":\"3\"}",
+      "actor_address": "0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10",
+      "metadata": "{\"amount\":\"3\"}",
+      "event_timestamp": "2026-04-10T16:55:12.672Z",
+      "created_at": "2026-04-10T16:55:12.672Z"
+    },
+    {
+      "id": 31,
+      "sla_address": "0x4508A7Bbe1c7aaD0Acc98ba8622173B234Ff2c59",
+      "event_type": "PROVIDER_ACCEPTED",
+      "event_description": "{}",
+      "actor_address": "0xd55a08321ec08da43e0a80fd71ff9e5e8787be10",
+      "metadata": "{}",
+      "event_timestamp": "2026-04-10T16:55:12.676Z",
+      "created_at": "2026-04-10T16:55:12.676Z"
+    },
+    {
+      "id": 32,
+      "sla_address": "0xe18d10d83a7BEEdAe77D24a650eDCceEc3Ed2F35",
+      "event_type": "SLA_CREATED",
+      "event_description": "{}",
+      "actor_address": "0x8A2755CcB2C9fC421481494D290AB3849e3a43aA",
+      "metadata": "{}",
+      "event_timestamp": "2026-04-10T16:55:44.239Z",
+      "created_at": "2026-04-10T16:55:44.239Z"
+    },
+    {
+      "id": 33,
+      "sla_address": "0xe18d10d83a7BEEdAe77D24a650eDCceEc3Ed2F35",
+      "event_type": "PROVIDER_DECLINED",
+      "event_description": "{}",
+      "actor_address": "0x8a2755ccb2c9fc421481494d290ab3849e3a43aa",
+      "metadata": "{}",
+      "event_timestamp": "2026-04-10T16:56:05.622Z",
+      "created_at": "2026-04-10T16:56:05.622Z"
+    },
+    {
+      "id": 34,
+      "sla_address": "0x498c144a5ff3715975a5ed7c79fA41d240B85F61",
+      "event_type": "SLA_CREATED",
+      "event_description": "{}",
+      "actor_address": "0x24C230e98AE6a5c0B8e74a301442105753aa241A",
+      "metadata": "{}",
+      "event_timestamp": "2026-04-10T16:57:35.429Z",
+      "created_at": "2026-04-10T16:57:35.429Z"
+    },
+    {
+      "id": 35,
+      "sla_address": "0x498c144a5ff3715975a5ed7c79fA41d240B85F61",
+      "event_type": "PROVIDER_FUNDED",
+      "event_description": "{\"amount\":\"2\"}",
+      "actor_address": "0x24C230e98AE6a5c0B8e74a301442105753aa241A",
+      "metadata": "{\"amount\":\"2\"}",
+      "event_timestamp": "2026-04-10T16:59:52.678Z",
+      "created_at": "2026-04-10T16:59:52.678Z"
+    },
+    {
+      "id": 36,
+      "sla_address": "0x498c144a5ff3715975a5ed7c79fA41d240B85F61",
+      "event_type": "PROVIDER_ACCEPTED",
+      "event_description": "{}",
+      "actor_address": "0x24c230e98ae6a5c0b8e74a301442105753aa241a",
+      "metadata": "{}",
+      "event_timestamp": "2026-04-10T16:59:52.682Z",
+      "created_at": "2026-04-10T16:59:52.682Z"
+    },
+    {
+      "id": 37,
+      "sla_address": "0xF642bf27BEbBe4Bd696D1790aBdae55d7f4D0168",
+      "event_type": "SLA_CREATED",
+      "event_description": "{}",
+      "actor_address": "0x8A2755CcB2C9fC421481494D290AB3849e3a43aA",
+      "metadata": "{}",
+      "event_timestamp": "2026-04-10T17:08:29.732Z",
+      "created_at": "2026-04-10T17:08:29.732Z"
+    },
+    {
+      "id": 38,
+      "sla_address": "0xF642bf27BEbBe4Bd696D1790aBdae55d7f4D0168",
+      "event_type": "CLIENT_FUNDED",
+      "event_description": "{\"amount\":\"2\"}",
+      "actor_address": "0x24C230e98AE6a5c0B8e74a301442105753aa241A",
+      "metadata": "{\"amount\":\"2\"}",
+      "event_timestamp": "2026-04-10T17:08:32.447Z",
+      "created_at": "2026-04-10T17:08:32.447Z"
+    },
+    {
+      "id": 39,
+      "sla_address": "0xF642bf27BEbBe4Bd696D1790aBdae55d7f4D0168",
+      "event_type": "PROVIDER_FUNDED",
+      "event_description": "{\"amount\":\"3\"}",
+      "actor_address": "0x8A2755CcB2C9fC421481494D290AB3849e3a43aA",
+      "metadata": "{\"amount\":\"3\"}",
+      "event_timestamp": "2026-04-10T17:09:27.499Z",
+      "created_at": "2026-04-10T17:09:27.499Z"
+    },
+    {
+      "id": 40,
+      "sla_address": "0xF642bf27BEbBe4Bd696D1790aBdae55d7f4D0168",
+      "event_type": "PROVIDER_ACCEPTED",
+      "event_description": "{}",
+      "actor_address": "0x8a2755ccb2c9fc421481494d290ab3849e3a43aa",
+      "metadata": "{}",
+      "event_timestamp": "2026-04-10T17:09:27.504Z",
+      "created_at": "2026-04-10T17:09:27.504Z"
+    },
+    {
+      "id": 41,
+      "sla_address": "0xF642bf27BEbBe4Bd696D1790aBdae55d7f4D0168",
+      "event_type": "ADMIN_SETTLED_SUCCESS",
+      "event_description": "{\"decision\":\"SUCCESS\",\"admin\":\"0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F\",\"executionMode\":\"ADMIN_OVERRIDE\",\"payoutRecipient\":\"0x8A2755CcB2C9fC421481494D290AB3849e3a43aA\"}",
+      "actor_address": "0x8A2755CcB2C9fC421481494D290AB3849e3a43aA",
+      "metadata": {
+        "decision": "SUCCESS",
+        "admin": "0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F",
+        "executionMode": "ADMIN_OVERRIDE",
+        "payoutRecipient": "0x8A2755CcB2C9fC421481494D290AB3849e3a43aA"
+      },
+      "event_timestamp": "2026-04-10T17:10:37.897Z",
+      "created_at": "2026-04-10T17:10:37.897Z"
+    },
+    {
+      "id": 42,
+      "sla_address": "0xF642bf27BEbBe4Bd696D1790aBdae55d7f4D0168",
+      "event_type": "ADMIN_SETTLED_BREACHED",
+      "event_description": "{\"decision\":\"BREACHED\",\"admin\":\"0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F\",\"executionMode\":\"EMERGENCY_PAYOUT\",\"payoutRecipient\":\"0x24C230e98AE6a5c0B8e74a301442105753aa241A\"}",
+      "actor_address": "0x8A2755CcB2C9fC421481494D290AB3849e3a43aA",
+      "metadata": {
+        "decision": "BREACHED",
+        "admin": "0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F",
+        "executionMode": "EMERGENCY_PAYOUT",
+        "payoutRecipient": "0x24C230e98AE6a5c0B8e74a301442105753aa241A"
+      },
+      "event_timestamp": "2026-04-10T17:12:17.699Z",
+      "created_at": "2026-04-10T17:12:17.699Z"
+    },
+    {
+      "id": 43,
+      "sla_address": "0xF642bf27BEbBe4Bd696D1790aBdae55d7f4D0168",
+      "event_type": "ADMIN_SETTLED_BREACHED",
+      "event_description": "{\"decision\":\"BREACHED\",\"admin\":\"0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F\",\"executionMode\":\"EMERGENCY_PAYOUT\",\"payoutRecipient\":\"0x24C230e98AE6a5c0B8e74a301442105753aa241A\"}",
+      "actor_address": "0x8A2755CcB2C9fC421481494D290AB3849e3a43aA",
+      "metadata": {
+        "decision": "BREACHED",
+        "admin": "0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F",
+        "executionMode": "EMERGENCY_PAYOUT",
+        "payoutRecipient": "0x24C230e98AE6a5c0B8e74a301442105753aa241A"
+      },
+      "event_timestamp": "2026-04-10T17:12:28.170Z",
+      "created_at": "2026-04-10T17:12:28.170Z"
+    },
+    {
+      "id": 44,
+      "sla_address": "0xF642bf27BEbBe4Bd696D1790aBdae55d7f4D0168",
+      "event_type": "ADMIN_SETTLED_SUCCESS",
+      "event_description": "{\"decision\":\"SUCCESS\",\"admin\":\"0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F\",\"executionMode\":\"EMERGENCY_PAYOUT\",\"payoutRecipient\":\"0x8A2755CcB2C9fC421481494D290AB3849e3a43aA\"}",
+      "actor_address": "0x8A2755CcB2C9fC421481494D290AB3849e3a43aA",
+      "metadata": {
+        "decision": "SUCCESS",
+        "admin": "0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F",
+        "executionMode": "EMERGENCY_PAYOUT",
+        "payoutRecipient": "0x8A2755CcB2C9fC421481494D290AB3849e3a43aA"
+      },
+      "event_timestamp": "2026-04-10T17:12:57.511Z",
+      "created_at": "2026-04-10T17:12:57.511Z"
+    },
+    {
+      "id": 45,
+      "sla_address": "0xF642bf27BEbBe4Bd696D1790aBdae55d7f4D0168",
+      "event_type": "ADMIN_SETTLED_SUCCESS",
+      "event_description": "{\"decision\":\"SUCCESS\",\"admin\":\"0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F\",\"executionMode\":\"EMERGENCY_PAYOUT\",\"payoutRecipient\":\"0x8A2755CcB2C9fC421481494D290AB3849e3a43aA\"}",
+      "actor_address": "0x8A2755CcB2C9fC421481494D290AB3849e3a43aA",
+      "metadata": {
+        "decision": "SUCCESS",
+        "admin": "0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F",
+        "executionMode": "EMERGENCY_PAYOUT",
+        "payoutRecipient": "0x8A2755CcB2C9fC421481494D290AB3849e3a43aA"
+      },
+      "event_timestamp": "2026-04-10T17:12:59.908Z",
+      "created_at": "2026-04-10T17:12:59.908Z"
+    },
+    {
+      "id": 46,
+      "sla_address": "0x7DD8eB081405A6b04BA46376749D5a7B861e893A",
+      "event_type": "SLA_CREATED",
+      "event_description": "{}",
+      "actor_address": "0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10",
+      "metadata": "{}",
+      "event_timestamp": "2026-04-10T17:13:51.679Z",
+      "created_at": "2026-04-10T17:13:51.679Z"
+    },
+    {
+      "id": 47,
+      "sla_address": "0x7DD8eB081405A6b04BA46376749D5a7B861e893A",
+      "event_type": "CLIENT_FUNDED",
+      "event_description": "{\"amount\":\"20\"}",
+      "actor_address": "0x8A2755CcB2C9fC421481494D290AB3849e3a43aA",
+      "metadata": "{\"amount\":\"20\"}",
+      "event_timestamp": "2026-04-10T17:13:54.346Z",
+      "created_at": "2026-04-10T17:13:54.346Z"
+    },
+    {
+      "id": 48,
+      "sla_address": "0xdb4c8e867031b8D8d44e368D229619ea029EF3a4",
+      "event_type": "SLA_CREATED",
+      "event_description": "{}",
+      "actor_address": "0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10",
+      "metadata": "{}",
+      "event_timestamp": "2026-04-10T17:30:50.140Z",
+      "created_at": "2026-04-10T17:30:50.140Z"
+    },
+    {
+      "id": 49,
+      "sla_address": "0xdFc581e6fAB3f2a16B8102726094F7b543e42cC9",
+      "event_type": "SLA_CREATED",
+      "event_description": "{}",
+      "actor_address": "0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10",
+      "metadata": "{}",
+      "event_timestamp": "2026-04-10T17:30:54.929Z",
+      "created_at": "2026-04-10T17:30:54.929Z"
+    },
+    {
+      "id": 50,
+      "sla_address": "0xdFc581e6fAB3f2a16B8102726094F7b543e42cC9",
+      "event_type": "CLIENT_FUNDED",
+      "event_description": "{\"amount\":\"2\"}",
+      "actor_address": "0x8A2755CcB2C9fC421481494D290AB3849e3a43aA",
+      "metadata": "{\"amount\":\"2\"}",
+      "event_timestamp": "2026-04-10T17:30:56.475Z",
+      "created_at": "2026-04-10T17:30:56.475Z"
+    },
+    {
+      "id": 51,
+      "sla_address": "0xdb4c8e867031b8D8d44e368D229619ea029EF3a4",
+      "event_type": "PROVIDER_FUNDED",
+      "event_description": "{\"amount\":\"3\"}",
+      "actor_address": "0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10",
+      "metadata": "{\"amount\":\"3\"}",
+      "event_timestamp": "2026-04-10T17:31:29.086Z",
+      "created_at": "2026-04-10T17:31:29.086Z"
+    },
+    {
+      "id": 52,
+      "sla_address": "0xdb4c8e867031b8D8d44e368D229619ea029EF3a4",
+      "event_type": "PROVIDER_ACCEPTED",
+      "event_description": "{}",
+      "actor_address": "0xd55a08321ec08da43e0a80fd71ff9e5e8787be10",
+      "metadata": "{}",
+      "event_timestamp": "2026-04-10T17:31:29.100Z",
+      "created_at": "2026-04-10T17:31:29.100Z"
+    },
+    {
+      "id": 53,
+      "sla_address": "0xdFc581e6fAB3f2a16B8102726094F7b543e42cC9",
+      "event_type": "ADMIN_SETTLED_BREACHED",
+      "event_description": "{\"decision\":\"BREACHED\",\"admin\":\"0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F\",\"executionMode\":\"ADMIN_OVERRIDE\",\"payoutRecipient\":\"0x8A2755CcB2C9fC421481494D290AB3849e3a43aA\"}",
+      "actor_address": "0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10",
+      "metadata": {
+        "decision": "BREACHED",
+        "admin": "0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F",
+        "executionMode": "ADMIN_OVERRIDE",
+        "payoutRecipient": "0x8A2755CcB2C9fC421481494D290AB3849e3a43aA"
+      },
+      "event_timestamp": "2026-04-10T17:31:55.934Z",
+      "created_at": "2026-04-10T17:31:55.934Z"
+    },
+    {
+      "id": 54,
+      "sla_address": "0xdFc581e6fAB3f2a16B8102726094F7b543e42cC9",
+      "event_type": "ADMIN_SETTLED_SUCCESS",
+      "event_description": "{\"decision\":\"SUCCESS\",\"admin\":\"0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F\",\"executionMode\":\"EMERGENCY_PAYOUT\",\"payoutRecipient\":\"0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10\"}",
+      "actor_address": "0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10",
+      "metadata": {
+        "decision": "SUCCESS",
+        "admin": "0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F",
+        "executionMode": "EMERGENCY_PAYOUT",
+        "payoutRecipient": "0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10"
+      },
+      "event_timestamp": "2026-04-10T17:32:11.948Z",
+      "created_at": "2026-04-10T17:32:11.948Z"
+    },
+    {
+      "id": 55,
+      "sla_address": "0xdFc581e6fAB3f2a16B8102726094F7b543e42cC9",
+      "event_type": "ADMIN_SETTLED_SUCCESS",
+      "event_description": "{\"decision\":\"SUCCESS\",\"admin\":\"0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F\",\"executionMode\":\"EMERGENCY_PAYOUT\",\"payoutRecipient\":\"0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10\"}",
+      "actor_address": "0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10",
+      "metadata": {
+        "decision": "SUCCESS",
+        "admin": "0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F",
+        "executionMode": "EMERGENCY_PAYOUT",
+        "payoutRecipient": "0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10"
+      },
+      "event_timestamp": "2026-04-10T17:32:21.765Z",
+      "created_at": "2026-04-10T17:32:21.765Z"
+    },
+    {
+      "id": 56,
+      "sla_address": "0xdFc581e6fAB3f2a16B8102726094F7b543e42cC9",
+      "event_type": "ADMIN_SETTLED_BREACHED",
+      "event_description": "{\"decision\":\"BREACHED\",\"admin\":\"0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F\",\"executionMode\":\"EMERGENCY_PAYOUT\",\"payoutRecipient\":\"0x8A2755CcB2C9fC421481494D290AB3849e3a43aA\"}",
+      "actor_address": "0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10",
+      "metadata": {
+        "decision": "BREACHED",
+        "admin": "0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F",
+        "executionMode": "EMERGENCY_PAYOUT",
+        "payoutRecipient": "0x8A2755CcB2C9fC421481494D290AB3849e3a43aA"
+      },
+      "event_timestamp": "2026-04-10T17:32:29.526Z",
+      "created_at": "2026-04-10T17:32:29.526Z"
+    },
+    {
+      "id": 57,
+      "sla_address": "0xdFc581e6fAB3f2a16B8102726094F7b543e42cC9",
+      "event_type": "ADMIN_SETTLED_BREACHED",
+      "event_description": "{\"decision\":\"BREACHED\",\"admin\":\"0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F\",\"executionMode\":\"EMERGENCY_PAYOUT\",\"payoutRecipient\":\"0x8A2755CcB2C9fC421481494D290AB3849e3a43aA\"}",
+      "actor_address": "0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10",
+      "metadata": {
+        "decision": "BREACHED",
+        "admin": "0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F",
+        "executionMode": "EMERGENCY_PAYOUT",
+        "payoutRecipient": "0x8A2755CcB2C9fC421481494D290AB3849e3a43aA"
+      },
+      "event_timestamp": "2026-04-10T17:32:33.281Z",
+      "created_at": "2026-04-10T17:32:33.281Z"
+    },
+    {
+      "id": 58,
+      "sla_address": "0xdFc581e6fAB3f2a16B8102726094F7b543e42cC9",
+      "event_type": "ADMIN_SETTLED_BREACHED",
+      "event_description": "{\"decision\":\"BREACHED\",\"admin\":\"0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F\",\"executionMode\":\"EMERGENCY_PAYOUT\",\"payoutRecipient\":\"0x8A2755CcB2C9fC421481494D290AB3849e3a43aA\"}",
+      "actor_address": "0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10",
+      "metadata": {
+        "decision": "BREACHED",
+        "admin": "0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F",
+        "executionMode": "EMERGENCY_PAYOUT",
+        "payoutRecipient": "0x8A2755CcB2C9fC421481494D290AB3849e3a43aA"
+      },
+      "event_timestamp": "2026-04-10T17:32:36.902Z",
+      "created_at": "2026-04-10T17:32:36.902Z"
+    },
+    {
+      "id": 59,
+      "sla_address": "0xdFc581e6fAB3f2a16B8102726094F7b543e42cC9",
+      "event_type": "ADMIN_SETTLED_SUCCESS",
+      "event_description": "{\"decision\":\"SUCCESS\",\"admin\":\"0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F\",\"executionMode\":\"EMERGENCY_PAYOUT\",\"payoutRecipient\":\"0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10\"}",
+      "actor_address": "0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10",
+      "metadata": {
+        "decision": "SUCCESS",
+        "admin": "0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F",
+        "executionMode": "EMERGENCY_PAYOUT",
+        "payoutRecipient": "0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10"
+      },
+      "event_timestamp": "2026-04-10T17:32:39.697Z",
+      "created_at": "2026-04-10T17:32:39.698Z"
+    },
+    {
+      "id": 60,
+      "sla_address": "0xdFc581e6fAB3f2a16B8102726094F7b543e42cC9",
+      "event_type": "ADMIN_SETTLED_SUCCESS",
+      "event_description": "{\"decision\":\"SUCCESS\",\"admin\":\"0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F\",\"executionMode\":\"EMERGENCY_PAYOUT\",\"payoutRecipient\":\"0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10\"}",
+      "actor_address": "0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10",
+      "metadata": {
+        "decision": "SUCCESS",
+        "admin": "0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F",
+        "executionMode": "EMERGENCY_PAYOUT",
+        "payoutRecipient": "0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10"
+      },
+      "event_timestamp": "2026-04-10T17:32:41.649Z",
+      "created_at": "2026-04-10T17:32:41.649Z"
+    },
+    {
+      "id": 61,
+      "sla_address": "0xdFc581e6fAB3f2a16B8102726094F7b543e42cC9",
+      "event_type": "ADMIN_SETTLED_SUCCESS",
+      "event_description": "{\"decision\":\"SUCCESS\",\"admin\":\"0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F\",\"executionMode\":\"EMERGENCY_PAYOUT\",\"payoutRecipient\":\"0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10\"}",
+      "actor_address": "0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10",
+      "metadata": {
+        "decision": "SUCCESS",
+        "admin": "0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F",
+        "executionMode": "EMERGENCY_PAYOUT",
+        "payoutRecipient": "0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10"
+      },
+      "event_timestamp": "2026-04-10T17:32:43.818Z",
+      "created_at": "2026-04-10T17:32:43.818Z"
+    },
+    {
+      "id": 62,
+      "sla_address": "0xdFc581e6fAB3f2a16B8102726094F7b543e42cC9",
+      "event_type": "ADMIN_SETTLED_BREACHED",
+      "event_description": "{\"decision\":\"BREACHED\",\"admin\":\"0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F\",\"executionMode\":\"EMERGENCY_PAYOUT\",\"payoutRecipient\":\"0x8A2755CcB2C9fC421481494D290AB3849e3a43aA\"}",
+      "actor_address": "0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10",
+      "metadata": {
+        "decision": "BREACHED",
+        "admin": "0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F",
+        "executionMode": "EMERGENCY_PAYOUT",
+        "payoutRecipient": "0x8A2755CcB2C9fC421481494D290AB3849e3a43aA"
+      },
+      "event_timestamp": "2026-04-10T17:32:45.370Z",
+      "created_at": "2026-04-10T17:32:45.370Z"
+    },
+    {
+      "id": 63,
+      "sla_address": "0xdFc581e6fAB3f2a16B8102726094F7b543e42cC9",
+      "event_type": "ADMIN_SETTLED_BREACHED",
+      "event_description": "{\"decision\":\"BREACHED\",\"admin\":\"0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F\",\"executionMode\":\"EMERGENCY_PAYOUT\",\"payoutRecipient\":\"0x8A2755CcB2C9fC421481494D290AB3849e3a43aA\"}",
+      "actor_address": "0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10",
+      "metadata": {
+        "decision": "BREACHED",
+        "admin": "0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F",
+        "executionMode": "EMERGENCY_PAYOUT",
+        "payoutRecipient": "0x8A2755CcB2C9fC421481494D290AB3849e3a43aA"
+      },
+      "event_timestamp": "2026-04-10T17:32:46.868Z",
+      "created_at": "2026-04-10T17:32:46.868Z"
+    },
+    {
+      "id": 64,
+      "sla_address": "0xdFc581e6fAB3f2a16B8102726094F7b543e42cC9",
+      "event_type": "ADMIN_SETTLED_BREACHED",
+      "event_description": "{\"decision\":\"BREACHED\",\"admin\":\"0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F\",\"executionMode\":\"EMERGENCY_PAYOUT\",\"payoutRecipient\":\"0x8A2755CcB2C9fC421481494D290AB3849e3a43aA\"}",
+      "actor_address": "0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10",
+      "metadata": {
+        "decision": "BREACHED",
+        "admin": "0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F",
+        "executionMode": "EMERGENCY_PAYOUT",
+        "payoutRecipient": "0x8A2755CcB2C9fC421481494D290AB3849e3a43aA"
+      },
+      "event_timestamp": "2026-04-10T17:32:48.320Z",
+      "created_at": "2026-04-10T17:32:48.320Z"
+    },
+    {
+      "id": 65,
+      "sla_address": "0xdFc581e6fAB3f2a16B8102726094F7b543e42cC9",
+      "event_type": "ADMIN_SETTLED_BREACHED",
+      "event_description": "{\"decision\":\"BREACHED\",\"admin\":\"0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F\",\"executionMode\":\"EMERGENCY_PAYOUT\",\"payoutRecipient\":\"0x8A2755CcB2C9fC421481494D290AB3849e3a43aA\"}",
+      "actor_address": "0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10",
+      "metadata": {
+        "decision": "BREACHED",
+        "admin": "0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F",
+        "executionMode": "EMERGENCY_PAYOUT",
+        "payoutRecipient": "0x8A2755CcB2C9fC421481494D290AB3849e3a43aA"
+      },
+      "event_timestamp": "2026-04-10T17:32:49.761Z",
+      "created_at": "2026-04-10T17:32:49.761Z"
+    },
+    {
+      "id": 66,
+      "sla_address": "0xdFc581e6fAB3f2a16B8102726094F7b543e42cC9",
+      "event_type": "ADMIN_SETTLED_BREACHED",
+      "event_description": "{\"decision\":\"BREACHED\",\"admin\":\"0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F\",\"executionMode\":\"EMERGENCY_PAYOUT\",\"payoutRecipient\":\"0x8A2755CcB2C9fC421481494D290AB3849e3a43aA\"}",
+      "actor_address": "0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10",
+      "metadata": {
+        "decision": "BREACHED",
+        "admin": "0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F",
+        "executionMode": "EMERGENCY_PAYOUT",
+        "payoutRecipient": "0x8A2755CcB2C9fC421481494D290AB3849e3a43aA"
+      },
+      "event_timestamp": "2026-04-10T17:32:51.277Z",
+      "created_at": "2026-04-10T17:32:51.277Z"
+    },
+    {
+      "id": 67,
+      "sla_address": "0xdFc581e6fAB3f2a16B8102726094F7b543e42cC9",
+      "event_type": "ADMIN_SETTLED_SUCCESS",
+      "event_description": "{\"decision\":\"SUCCESS\",\"admin\":\"0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F\",\"executionMode\":\"EMERGENCY_PAYOUT\",\"payoutRecipient\":\"0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10\"}",
+      "actor_address": "0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10",
+      "metadata": {
+        "decision": "SUCCESS",
+        "admin": "0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F",
+        "executionMode": "EMERGENCY_PAYOUT",
+        "payoutRecipient": "0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10"
+      },
+      "event_timestamp": "2026-04-10T17:32:52.937Z",
+      "created_at": "2026-04-10T17:32:52.937Z"
+    },
+    {
+      "id": 68,
+      "sla_address": "0xdFc581e6fAB3f2a16B8102726094F7b543e42cC9",
+      "event_type": "ADMIN_SETTLED_SUCCESS",
+      "event_description": "{\"decision\":\"SUCCESS\",\"admin\":\"0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F\",\"executionMode\":\"EMERGENCY_PAYOUT\",\"payoutRecipient\":\"0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10\"}",
+      "actor_address": "0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10",
+      "metadata": {
+        "decision": "SUCCESS",
+        "admin": "0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F",
+        "executionMode": "EMERGENCY_PAYOUT",
+        "payoutRecipient": "0xD55a08321ec08Da43E0A80fD71ff9e5E8787bE10"
+      },
+      "event_timestamp": "2026-04-10T17:32:54.355Z",
+      "created_at": "2026-04-10T17:32:54.355Z"
+    },
+    {
+      "id": 69,
+      "sla_address": "0x498c144a5ff3715975a5ed7c79fA41d240B85F61",
+      "event_type": "ADMIN_SETTLED_SUCCESS",
+      "event_description": "{\"decision\":\"SUCCESS\",\"admin\":\"0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F\",\"executionMode\":\"ADMIN_OVERRIDE\",\"payoutRecipient\":\"0x24C230e98AE6a5c0B8e74a301442105753aa241A\"}",
+      "actor_address": "0x24C230e98AE6a5c0B8e74a301442105753aa241A",
+      "metadata": {
+        "decision": "SUCCESS",
+        "admin": "0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F",
+        "executionMode": "ADMIN_OVERRIDE",
+        "payoutRecipient": "0x24C230e98AE6a5c0B8e74a301442105753aa241A"
+      },
+      "event_timestamp": "2026-04-10T17:33:25.911Z",
+      "created_at": "2026-04-10T17:33:25.911Z"
     }
   ],
   "ml_training_data": []

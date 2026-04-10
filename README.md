@@ -131,6 +131,18 @@ npm run dev:frontend
 
 ---
 
+## 💰 Escrow & Settlement (Final Behavior)
+
+- **Source of payout:** Settlement payouts are executed from the SLA contract escrow, not from admin/deployer wallet balance.
+- **Client funding:** When a client creates an SLA, client payment is immediately deposited into the SLA contract escrow.
+- **Provider funding:** Provider stake is deposited when provider accepts/funds the SLA.
+- **Admin settlement:** Admin endpoints trigger on-chain settlement logic only (`checkBreach`, `checkDeadline`, `adminSettle`, or dispute resolution where valid).
+- **No external wallet fallback:** There is no direct signer-funded payout fallback in final submission behavior.
+
+If settlement fails, it means contract preconditions were not met or signer/arbitrator setup is incorrect.
+
+---
+
 ## ⚠️ Troubleshooting: Contract Not Found Error
 
 If you see **"SLA address could not be extracted from transaction logs"** when creating an SLA:
@@ -254,7 +266,7 @@ Each folder has detailed docs:
 ✅ State machine (CREATED → FUNDED → ACTIVE → BREACHED/SUCCESS)
 ✅ Multi-signature escrow with client funds & provider stake
 ✅ Automatic breach detection based on parametric thresholds
-✅ Fund settlement on breach or success
+✅ Escrow-only fund settlement on breach or success
 ✅ Emergency pause/resume by admin
 
 ### Backend Oracle
@@ -284,22 +296,37 @@ Each folder has detailed docs:
    - Payment: 100 USDC
    - Provider: 0xABC...
 
-2. **Provider** reviews and accepts
+2. **Client** creates SLA (client payment auto-deposited into escrow)
 
-3. **Both** deposit funds into escrow
+3. **Provider** reviews and accepts (provider stake deposited)
 
 4. **Oracle** monitors uptime metric every 30 seconds
 
 5. **If breach**: Contract automatically:
    - Detects uptime dropped below 99.5%
-   - Calculates penalty (e.g., 20% of payment)
-   - Distributes funds (client gets refund + penalty, provider keeps stake)
+   - Distributes escrow to client (client payment + provider stake)
    - Emits event to update UI in real-time
 
 6. **If success**: After 30 days:
    - Contract verifies no breaches
-   - Pays provider full amount
-   - Refunds client's deposit
+   - Distributes escrow to provider (client payment + provider stake)
+
+---
+
+## ✅ Final Submission Checklist
+
+1. **Redeploy contracts after any contract changes**
+   ```bash
+   cd contracts
+   npm run deploy:ganache
+   ```
+2. **Update frontend factory address** in `frontend/.env`
+   - `VITE_CONTRACT_ADDRESS=<new SLAFactory address>`
+3. **Set backend signer/admin config** in `backend/.env`
+   - `ORACLE_PRIVATE_KEY` should be the key for the intended settlement signer/arbitrator path
+   - `ADMIN_ADDRESSES` should include your admin wallet address(es)
+4. **Restart backend + frontend** after env changes.
+5. **Verify with one full flow:** create SLA → provider accepts/funds → settle and confirm payout tx.
 
 ---
 

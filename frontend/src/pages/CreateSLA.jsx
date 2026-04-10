@@ -112,7 +112,7 @@ export default function CreateSLA() {
 
       // Now create the SLA
       console.log("🚀 Step 2: Creating SLA...");
-      const txHash = await contractService.createSLA({
+      const result = await contractService.createSLA({
         provider: formData.providerAddress,
         metric: formData.metricType,
         threshold: parseFloat(formData.threshold),
@@ -121,7 +121,7 @@ export default function CreateSLA() {
         providerStake: parseFloat(formData.providerStake),
       });
 
-      console.log("✅ SLA created with transaction:", txHash);
+      console.log("✅ SLA created and client-funded:", result);
       setSubmitted(true);
 
       setTimeout(() => {
@@ -155,8 +155,9 @@ export default function CreateSLA() {
               SLA Created Successfully!
             </Typography>
             <Typography color="textSecondary" sx={{ mb: 3 }}>
-              Your SLA agreement has been created and is waiting for provider
-              acceptance.
+              Your SLA agreement has been created, and client escrow payment is
+              already funded. It is now waiting for provider acceptance and
+              stake funding.
             </Typography>
             <CircularProgress size={40} />
           </CardContent>

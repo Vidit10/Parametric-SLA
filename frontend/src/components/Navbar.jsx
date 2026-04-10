@@ -71,6 +71,7 @@ function Navbar() {
 
     if (role === "admin") {
       links.push({ label: "Dashboard", path: "/admin" });
+      links.push({ label: "Contracts", path: "/admin/contracts" });
       links.push({ label: "Analytics", path: "/admin/analytics" });
       links.push({ label: "Users", path: "/admin/users" });
     } else if (role === "client") {

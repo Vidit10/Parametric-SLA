@@ -1,9 +1,9 @@
 {
   "network": "ganache",
   "chainId": 1337,
-  "deployer": "0x198af0204913587c54cFc574afDf129DA845F123",
-  "slaFactory": "0xFbf7aC6CB6EED60bbAD5019De85C96CE58919AdD",
-  "deploymentTime": "2026-04-10T14:31:41.454Z",
-  "blockNumber": "1",
+  "deployer": "0x8bD2CC8902FA09E6682f722Ab99D5009ea7cD18F",
+  "slaFactory": "0xC35d98b135Bc59c44DbaCcE0A26De95Fb9F9Aa56",
+  "deploymentTime": "2026-04-10T17:27:54.288Z",
+  "blockNumber": "21",
   "gasPrice": "20000000000"
 }

@@ -101,11 +101,12 @@ contract SLAContract {
         uint256 _threshold,
         uint256 _duration,
         uint256 _clientPayment,
-        uint256 _providerStake
+        uint256 _providerStake,
+        address _arbitrator
     ) {
         client = _client;
         provider = _provider;
-        arbitrator = _client; // Default arbitrator is client
+        arbitrator = _arbitrator;
         metric = _metric;
         threshold = _threshold;
         duration = _duration;
@@ -342,6 +343,29 @@ contract SLAContract {
         }
         
         emit DisputeResolved(_isClientWinner ? client : provider, "Dispute arbitrated");
+    }
+
+    // Admin/arbitrator emergency settlement override
+    function adminSettle(bool _isClientWinner, string memory _reason) public onlyArbitrator {
+        require(status != SLAStatus.RESOLVED, "SLA already resolved");
+        uint256 availableBalance = address(this).balance;
+        require(availableBalance > 0, "No funds in SLA contract");
+
+        if (_isClientWinner) {
+            status = SLAStatus.BREACHED;
+            disputeStatus = DisputeStatus.RESOLVED_CLIENT;
+            (bool success, ) = client.call{value: availableBalance}("");
+            require(success, "Transfer failed");
+            emit FundsDistributed(client, availableBalance, _reason);
+            emit DisputeResolved(client, _reason);
+        } else {
+            status = SLAStatus.SUCCESS;
+            disputeStatus = DisputeStatus.RESOLVED_PROVIDER;
+            (bool success, ) = provider.call{value: availableBalance}("");
+            require(success, "Transfer failed");
+            emit FundsDistributed(provider, availableBalance, _reason);
+            emit DisputeResolved(provider, _reason);
+        }
     }
     
     // Emergency Pause/Resume

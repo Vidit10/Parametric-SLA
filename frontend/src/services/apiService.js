@@ -16,7 +16,10 @@ class ApiService {
     const payload = await response.json().catch(() => ({}));
 
     if (!response.ok) {
-      throw new Error(payload.error || `Request failed: ${response.status}`);
+      const message = payload.details
+        ? `${payload.error || `Request failed: ${response.status}`} (${payload.details})`
+        : payload.error || `Request failed: ${response.status}`;
+      throw new Error(message);
     }
 
     return payload;

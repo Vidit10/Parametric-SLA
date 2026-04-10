@@ -1,6 +1,7 @@
 import express from "express";
 import logger from "../utils/logger.js";
 import { authMiddleware } from "../middleware/authMiddleware.js";
+import { ethers } from "ethers";
 
 const router = express.Router();
 
@@ -174,6 +175,37 @@ router.get("/datasource", authMiddleware, (req, res) => {
   } catch (error) {
     logger.error(`Error fetching datasource status: ${error.message}`);
     res.status(500).json({ error: "Failed to fetch datasource status" });
+  }
+});
+
+/**
+ * Get oracle wallet balance
+ */
+router.get("/balance", authMiddleware, async (req, res) => {
+  try {
+    const rpcUrl = process.env.RPC_URL || "http://127.0.0.1:7545";
+    const privateKey = process.env.ORACLE_PRIVATE_KEY;
+
+    if (!privateKey) {
+      return res.status(400).json({ error: "ORACLE_PRIVATE_KEY not configured" });
+    }
+
+    const provider = new ethers.JsonRpcProvider(rpcUrl);
+    const wallet = new ethers.Wallet(privateKey, provider);
+    const balanceWei = await provider.getBalance(wallet.address);
+    const balanceEth = ethers.formatEther(balanceWei);
+
+    res.json({
+      success: true,
+      oracle: {
+        address: wallet.address,
+        balanceWei: balanceWei.toString(),
+        balanceEth,
+      },
+    });
+  } catch (error) {
+    logger.error(`Error getting oracle balance: ${error.message}`);
+    res.status(500).json({ error: "Failed to get oracle balance" });
   }
 });
 

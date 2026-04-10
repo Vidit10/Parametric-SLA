@@ -434,11 +434,27 @@ class ContractService {
       } else {
         console.log("✅ Event logged successfully");
       }
+
+      console.log("💸 Auto-funding client escrow...");
+      let clientFundingTxHash = null;
+      try {
+        clientFundingTxHash = await this.depositClientFunds(
+          slaAddress,
+          params.clientPayment,
+        );
+        console.log("✅ Client escrow funded:", clientFundingTxHash);
+      } catch (fundingError) {
+        console.error("❌ Client escrow auto-funding failed:", fundingError);
+        throw new Error(
+          `SLA created at ${slaAddress}, but client funding failed: ${fundingError.message}. Please fund client payment manually.`,
+        );
+      }
       
       console.log("🎯 SLA creation complete!");
       return {
         transactionHash: receipt.transactionHash,
         slaAddress: slaAddress,
+        clientFundingTxHash,
       };
     } catch (error) {
       console.error("Failed to create SLA:", error);
@@ -574,6 +590,11 @@ class ContractService {
    */
   async depositProviderStake(slaAddress, amount) {
     try {
+      const readiness = await this.getProviderFundingReadiness(slaAddress, amount);
+      if (!readiness.ok) {
+        throw new Error(readiness.reason);
+      }
+
       const contract = await this.getSLAContract(slaAddress);
       console.log("📝 Depositing provider stake:", amount, "ETH for SLA:", slaAddress);
       
@@ -603,6 +624,56 @@ class ContractService {
     } catch (error) {
       console.error("Failed to deposit provider stake:", error);
       throw error;
+    }
+  }
+
+  async getProviderFundingReadiness(slaAddress, expectedAmountEth) {
+    try {
+      const contract = await this.getSLAContract(slaAddress);
+      const [providerAddress, status, requiredStake, providerFunded, signerAddress] = await Promise.all([
+        contract.provider(),
+        contract.status(),
+        contract.providerStake(),
+        contract.providerFunded?.() ?? Promise.resolve(false),
+        this.getSignerAddress(),
+      ]);
+
+      if (providerAddress.toLowerCase() !== signerAddress.toLowerCase()) {
+        return {
+          ok: false,
+          reason: `Wrong wallet connected. Provider is ${providerAddress}, connected is ${signerAddress}.`,
+        };
+      }
+
+      const numericStatus = Number(status);
+      if (numericStatus !== 0) {
+        return {
+          ok: false,
+          reason: `SLA is not in CREATED state on-chain (status=${numericStatus}). Refresh list and retry.`,
+        };
+      }
+
+      if (providerFunded) {
+        return {
+          ok: false,
+          reason: "Provider stake is already funded on-chain.",
+        };
+      }
+
+      const expectedStake = ethers.parseEther(String(expectedAmountEth));
+      if (requiredStake !== expectedStake) {
+        return {
+          ok: false,
+          reason: `Stake mismatch. Contract requires ${ethers.formatEther(requiredStake)} ETH, UI has ${expectedAmountEth} ETH.`,
+        };
+      }
+
+      return { ok: true };
+    } catch (error) {
+      return {
+        ok: false,
+        reason: `Could not validate on-chain readiness: ${error.message}`,
+      };
     }
   }
 

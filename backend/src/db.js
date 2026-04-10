@@ -139,6 +139,13 @@ class JsonDb {
       .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
   }
 
+  async getAllSLAs() {
+    const dbData = await this.readDb();
+    return dbData.sla_records
+      .slice()
+      .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  }
+
   async updateSLAStatus(slaAddress, status, settledAt = null, settlementStatus = null) {
     return this.mutate(async (dbData) => {
       const index = dbData.sla_records.findIndex((s) => s.sla_address === slaAddress);

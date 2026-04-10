@@ -8,6 +8,29 @@ const router = express.Router();
 const JWT_SECRET =
   process.env.JWT_SECRET || "your-secret-key-change-in-production";
 
+const normalizeAdminEntries = (rawEntries) => {
+  return (rawEntries || "")
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .map((entry) => {
+      try {
+        if (ethers.isAddress(entry)) {
+          return ethers.getAddress(entry).toLowerCase();
+        }
+
+        const maybePrivateKey = entry.startsWith("0x") ? entry : `0x${entry}`;
+        if (/^0x[0-9a-fA-F]{64}$/.test(maybePrivateKey)) {
+          return new ethers.Wallet(maybePrivateKey).address.toLowerCase();
+        }
+      } catch {
+        return null;
+      }
+      return null;
+    })
+    .filter(Boolean);
+};
+
 /**
  * Login with email and password
  */
@@ -69,10 +92,11 @@ router.post("/wallet-login", async (req, res) => {
     // Determine role from database participation + configured admins
     let role = "client";
     let identity = "customer";
-    const adminAddresses = (process.env.ADMIN_ADDRESSES || "").split(",");
+    const adminAddresses = normalizeAdminEntries(process.env.ADMIN_ADDRESSES);
+    const normalizedAddress = ethers.getAddress(address).toLowerCase();
     if (
       adminAddresses.some(
-        (admin) => admin.toLowerCase() === address.toLowerCase(),
+        (admin) => admin === normalizedAddress,
       )
     ) {
       role = "admin";

@@ -356,6 +356,7 @@ The system comes with 1 example SLA already in the database. Here's how to test 
 3. Click **"Create SLA"**
 4. Approve MetaMask transaction
 5. Wait for confirmation → New SLA appears in list
+6. Client payment is auto-deposited into SLA escrow during creation
 
 ### As Provider (Account #1)
 
@@ -365,12 +366,7 @@ The system comes with 1 example SLA already in the database. Here's how to test 
    - New SLA (pending acceptance)
 3. For the new SLA, click **"Accept"** or **"Decline"**
 4. If accepting, approve MetaMask transaction
-5. Then deposit your stake in follow-up transaction
-
-### Back as Client
-
-1. Return to Account #0
-2. Deposit your funds in the escrow to activate the SLA
+5. Provider stake is deposited as part of acceptance/funding flow
 
 ### SLA Becomes Active
 
@@ -378,6 +374,31 @@ The system comes with 1 example SLA already in the database. Here's how to test 
 - Status changes to ACTIVE
 - Metrics can now be monitored
 - Backend Oracle tracks compliance
+
+---
+
+## Escrow-Correct Settlement Rules (Final)
+
+- Settlement payouts are executed from SLA contract escrow.
+- Admin/deployer/oracle wallet is not used as an external payout source.
+- If admin settlement fails, it indicates contract preconditions or signer/arbitrator alignment issues.
+
+### Required signer alignment
+
+- `ORACLE_PRIVATE_KEY` (backend) must correspond to the signer expected by your contract settlement path.
+- For latest deployments, redeploy and use the current contract/factory artifacts and addresses.
+
+### After any contract changes
+
+```bash
+cd contracts
+npm run deploy:ganache
+```
+
+Then update:
+
+- `frontend/.env` → `VITE_CONTRACT_ADDRESS=<new SLAFactory address>`
+- `backend/.env` → `SLA_FACTORY_ADDRESS=<new SLAFactory address>` and correct `ORACLE_PRIVATE_KEY`
 
 ---
 

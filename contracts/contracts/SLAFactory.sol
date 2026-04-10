@@ -5,11 +5,16 @@ import "./SLAContract.sol";
 
 contract SLAFactory {
     SLAContract[] public deployedSLAs;
+    address public owner;
     
     // Track SLAs by user (client or provider)
     mapping(address => address[]) public userSLAs;
     
     event SLADeployed(address indexed slaAddress, address indexed client, address indexed provider);
+
+    constructor() {
+        owner = msg.sender;
+    }
     
     function createSLA(
         address _provider,
@@ -26,7 +31,8 @@ contract SLAFactory {
             _threshold,
             _duration,
             _clientPayment,
-            _providerStake
+            _providerStake,
+            owner
         );
         
         deployedSLAs.push(sla);

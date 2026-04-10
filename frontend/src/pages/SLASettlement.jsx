@@ -18,9 +18,13 @@ import {
   TableHead,
   TableRow,
   Paper,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogContentText,
+  DialogActions,
 } from "@mui/material";
 import { useParams, useNavigate } from "react-router-dom";
-import contractService from "../services/contractService";
 
 export default function SLASettlement() {
   const { slaId } = useParams();
@@ -30,6 +34,10 @@ export default function SLASettlement() {
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState(null);
   const [breachInfo, setBreachInfo] = useState(null);
+  const [decisionOpen, setDecisionOpen] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [pendingDecision, setPendingDecision] = useState(null);
+  const [actionMessage, setActionMessage] = useState(null);
   const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || "http://localhost:3001";
 
   useEffect(() => {
@@ -76,9 +84,9 @@ export default function SLASettlement() {
 
       const data = await response.json();
       if (data.breached) {
-        alert("⚠️ SLA BREACHED! Provider stake forfeited to client.");
+        setActionMessage("⚠️ SLA BREACHED! Funds transferred to client as per contract rules.");
       } else {
-        alert("✅ SLA still compliant - no breach detected.");
+        setActionMessage("ℹ️ SLA not breached yet. No payout transfer executed.");
       }
       await fetchSettlement();
     } catch (err) {
@@ -103,13 +111,36 @@ export default function SLASettlement() {
       if (!response.ok) throw new Error("Failed to check deadline");
 
       const data = await response.json();
-      alert(`✅ SLA SETTLED! ${data.status}: Provider receives full payment + stake.`);
+      if (data.success) {
+        setActionMessage("✅ SLA SUCCESSFUL! Funds transferred to provider as per contract rules.");
+      } else {
+        setActionMessage(data.message || "ℹ️ SLA not eligible for success settlement yet.");
+      }
       await fetchSettlement();
     } catch (err) {
       setError(err.message);
     } finally {
       setChecking(false);
     }
+  };
+
+  const handleOpenDecision = () => {
+    setDecisionOpen(true);
+  };
+
+  const handleSelectDecision = (decision) => {
+    setPendingDecision(decision);
+    setDecisionOpen(false);
+    setConfirmOpen(true);
+  };
+
+  const handleConfirmDecision = async () => {
+    setConfirmOpen(false);
+    if (pendingDecision === "BREACHED") {
+      await handleCheckBreach();
+      return;
+    }
+    await handleCheckDeadline();
   };
 
   if (loading) {
@@ -153,6 +184,7 @@ export default function SLASettlement() {
         />
         <CardContent>
           {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+          {actionMessage && <Alert severity="info" sx={{ mb: 2 }}>{actionMessage}</Alert>}
 
           <Grid container spacing={3} sx={{ mb: 3 }}>
             <Grid item xs={12} sm={6}>
@@ -310,18 +342,14 @@ export default function SLASettlement() {
           <Box sx={{ display: "flex", gap: 2, flexWrap: "wrap" }}>
             <Button
               variant="contained"
-              onClick={handleCheckBreach}
+              color="primary"
+              onClick={handleOpenDecision}
               disabled={checking || settlement.status !== "ACTIVE"}
             >
-              {checking ? "Checking..." : "Check for Breach"}
+              {checking ? "Processing..." : "Decide Settlement Outcome"}
             </Button>
-            <Button
-              variant="contained"
-              color="success"
-              onClick={handleCheckDeadline}
-              disabled={checking || !breachInfo?.eligible}
-            >
-              {checking ? "Settling..." : "Settle SLA"}
+            <Button variant="outlined" onClick={fetchSettlement} disabled={checking}>
+              Refresh Status
             </Button>
             <Button variant="outlined" onClick={() => navigate("/sla-list")}>
               Back to SLAs
@@ -371,6 +399,41 @@ export default function SLASettlement() {
           </Typography>
         </CardContent>
       </Card>
+
+      <Dialog open={decisionOpen} onClose={() => setDecisionOpen(false)}>
+        <DialogTitle>Select Settlement Outcome</DialogTitle>
+        <DialogContent>
+          <DialogContentText sx={{ mb: 2 }}>
+            Choose the outcome you want to evaluate and execute on-chain.
+          </DialogContentText>
+          <Box sx={{ display: "flex", gap: 2, flexWrap: "wrap" }}>
+            <Button variant="contained" color="error" onClick={() => handleSelectDecision("BREACHED")}>
+              Mark as Breached
+            </Button>
+            <Button variant="contained" color="success" onClick={() => handleSelectDecision("SUCCESS")}>
+              Mark as Successful
+            </Button>
+          </Box>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDecisionOpen(false)}>Cancel</Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={confirmOpen} onClose={() => setConfirmOpen(false)}>
+        <DialogTitle>Confirm Settlement</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            Are you sure you want to settle this SLA as {pendingDecision === "BREACHED" ? "BREACHED" : "SUCCESSFUL"}? This triggers contract execution and transfers funds according to SLA rules.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirmOpen(false)}>No</Button>
+          <Button onClick={handleConfirmDecision} variant="contained" color={pendingDecision === "BREACHED" ? "error" : "success"}>
+            Yes, Execute
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 }
