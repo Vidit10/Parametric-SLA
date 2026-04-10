@@ -6,7 +6,7 @@ This guide covers setting up the entire Parametric SLA DApp from scratch, includ
 
 ---
 
-## 📚 Documentation Structure
+## Documentation Structure
 
 The project documentation is organized as follows:
 
@@ -21,7 +21,7 @@ The project documentation is organized as follows:
 
 ---
 
-## 🎯 Quick Navigation
+## Quick Navigation
 
 **New to project?** → Read README.md first (5 min), then follow this guide
 
@@ -37,7 +37,7 @@ The project documentation is organized as follows:
 
 ---
 
-## 📋 Prerequisites
+## Prerequisites
 
 Install these first:
 
@@ -152,34 +152,34 @@ npm run setup
 
 ### Step 2: Compile & Deploy Smart Contracts
 
-#### Option A: Hardhat node (existing flow)
+Use **Ganache Desktop (manual)** + Hardhat deploy:
 
 ```bash
+# 1) Start Ganache Desktop yourself (outside this repo)
+#    RPC URL: http://127.0.0.1:7545
+#    Chain ID: 1337
+
+# 2) Deploy using Hardhat to Ganache Desktop
 cd contracts
 npx hardhat compile
-npx hardhat run scripts/deploy.js --network localhost
-```
-
-**Note:** Make sure Hardhat node is running first (see Step 4 below)
-
-#### Option B: Ganache node + Hardhat deploy (visual flow)
-
-```bash
-# Terminal 1 - start Ganache
-npm run dev:ganache
-
-# Terminal 2 - deploy using Hardhat to Ganache
-cd contracts
 npm run deploy:ganache
 ```
 
 Use this when you want to visualize transactions and accounts in Ganache UI while still using Hardhat compile/deploy tooling.
 
+Before deploy, set your Ganache account private key in `contracts/.env`:
+
+```bash
+cd contracts
+cp .env.example .env
+# Edit .env and set GANACHE_PRIVATE_KEY from Ganache Desktop account list
+```
+
 ---
 
 ### Step 3: Start All Services (Use 4 Terminals)
 
-Open 4 terminal windows in the `Parametric-SLA` directory:
+Open terminals in the `Parametric-SLA` directory:
 
 #### **Terminal 1: Frontend** (Port 3000/3002)
 ```bash
@@ -189,13 +189,13 @@ npm run dev:frontend
 - Opens on http://localhost:3000 (or next available port)
 - Hot reloads on file changes
 
-#### **Terminal 2: Smart Contracts** (Port 8545)
+#### **Terminal 2: Smart Contracts (one-time deploy)**
 ```bash
-npm run dev:contracts
+cd contracts
+npm run deploy:ganache
 ```
-- Starts Hardhat local blockchain
-- Mines transactions automatically
-- Exposes Ethereum RPC on `http://localhost:8545`
+- Deploys contracts to your already running Ganache Desktop RPC (`http://127.0.0.1:7545`)
+- Run once after Ganache starts, and again only if you reset Ganache state
 
 #### **Terminal 3: Backend API Server** (Port 3001)
 ```bash
@@ -220,26 +220,14 @@ npm run dev
 
 ### Step 4: Configure MetaMask (One-Time)
 
-#### Add Hardhat Network (if using Option A)
-
-1. Open MetaMask browser extension
-2. Click **network dropdown** (top-left) → **"Add Network"**
-3. Enter these details:
-   - **Network Name**: `LocalHost Hardhat`
-   - **RPC URL**: `http://127.0.0.1:8545`
-   - **Chain ID**: `31337`
-   - **Currency Symbol**: `ETH`
-   - **Block Explorer**: (leave blank)
-4. Click **"Save"**
-
-#### Add Ganache Network (if using Option B)
+#### Add Ganache Network
 
 1. Open MetaMask browser extension
 2. Click **network dropdown** (top-left) → **"Add Network"**
 3. Enter these details:
   - **Network Name**: `Local Ganache`
   - **RPC URL**: `http://127.0.0.1:7545`
-  - **Chain ID**: `1337`
+  - **Chain ID**: `1337` (or what your Ganache Desktop shows)
   - **Currency Symbol**: `ETH`
   - **Block Explorer**: (leave blank)
 4. Click **"Save"**
@@ -249,28 +237,28 @@ npm run dev
 **Account #0 - Client:**
 1. In MetaMask, click **account icon** → **"Import Account"**
 2. Choose **"Private Key"** method
-3. Paste:
+3. Paste Ganache Desktop account private key (from Ganache UI)
    ```
-   0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80
+  0x...from your Ganache Desktop account...
    ```
 4. Click **"Import"** → Name it `Test Client`
 
 **Account #1 - Provider:**
 1. Repeat the import process
-2. Paste:
+2. Paste another Ganache Desktop account private key
    ```
-   0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d
+  0x...another Ganache Desktop account key...
    ```
 3. Name it `Test Provider`
 
 **Account #2 - Extra (Optional):**
 ```
-0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a
+0x...optional third Ganache Desktop account key...
 ```
 
 ---
 
-## 🚀 Running the Application
+## Running the Application
 
 ### Open in Browser
 
@@ -310,15 +298,16 @@ The system pre-loads 1 example SLA for testing:
 
 ---
 
-## 📋 Verification Checklist
+## Verification Checklist
 
 Before proceeding, verify:
 
-- [ ] All 4 terminals running without errors
+- [ ] Ganache Desktop is running without errors
+- [ ] 3 terminals running without errors (frontend, backend API, oracle)
 - [ ] Frontend accessible at http://localhost:3000 (or 3002)
 - [ ] Backend API responding at http://localhost:3001/health
-- [ ] Hardhat blockchain on http://localhost:8545
-- [ ] MetaMask connected to LocalHost Hardhat network
+- [ ] Ganache RPC available at http://127.0.0.1:7545
+- [ ] MetaMask connected to Local Ganache network
 - [ ] Can see seed SLA in the list
 - [ ] "View More" opens history modal with 2 events
 
@@ -328,28 +317,28 @@ Before proceeding, verify:
 
 The system comes with 1 example SLA already in the database. Here's how to test it:
 
-### As Client (Account #0: 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266)
+### As Client (Account #0: 0x...ef)
 
 1. Open http://localhost:3000
 2. Click **"Connect Wallet"**
 3. Select MetaMask Account #0
 4. Click **"Sign Message"** (in MetaMask popup)
 5. You should see:
-   - ✅ Role badge: **"You are customer"**
-   - ✅ 1 SLA in list: **"uptime"** metric with 95% threshold
-   - ✅ Payment: 5 ETH, Provider stake: 2 ETH
+   - Role badge: **"You are customer"**
+   - 1 SLA in list: **"uptime"** metric with 95% threshold
+   - Payment: 5 ETH, Provider stake: 2 ETH
 6. Click **"View More"** to see history:
    - Event 1: SLA_CREATED (2026-04-10T00:00:00Z)
    - Event 2: PROVIDER_NOTIFIED (2026-04-10T00:05:00Z)
 
-### As Provider (Account #1: 0x70997970C51812dc3A010C7d01b50e0d17dc79C8)
+### As Provider (Account #1: 0x...cd)
 
 1. In MetaMask, **switch to Account #1**
 2. Refresh the page (or just click the list again)
 3. You should see:
-   - ✅ Role badge: **"You are company"**
-   - ✅ Same 1 SLA in list (because you're the provider)
-   - ✅ Same event history
+   - Role badge: **"You are company"**
+   - Same 1 SLA in list (because you're the provider)
+   - Same event history
 
 ---
 
@@ -586,15 +575,16 @@ Now metrics flow: ESP32 → Backend → Smart Contract → Frontend
 ### Issue: MetaMask won't connect
 
 **Solution:**
-- Make sure you're on "LocalHost Hardhat" network in MetaMask
-- Check that Hardhat node is running (Terminal 1)
+- Make sure you're on "Local Ganache" network in MetaMask
+- Check that Ganache Desktop is running and RPC is `http://127.0.0.1:7545`
 - Try refreshing the page
 
 ### Issue: Contract address not found
 
 **Solution:**
-1. Make sure you deployed contracts: `npm run dev:contracts`
-2. Get address from Terminal 1 output
+1. Make sure Ganache Desktop is running
+2. Redeploy contracts: `cd contracts && npm run deploy:ganache`
+3. Get address from deploy output
 3. It's shown as `SLAFactory deployed to: 0x...`
 
 ### Issue: Port 3000 already in use
@@ -640,7 +630,6 @@ npm run dev:frontend -- --port 3001
 # Check if ports are in use
 lsof -i :3000    # Frontend
 lsof -i :3001    # Backend
-lsof -i :8545    # Blockchain
 lsof -i :7545    # Ganache
 
 # View logs
@@ -651,8 +640,8 @@ rm -rf node_modules
 rm package-lock.json
 npm run setup
 
-# Reset Hardhat node (delete all state)
-# Just kill Terminal 1 and restart
+# Reset Ganache state
+# In Ganache Desktop: restart workspace / quickstart chain, then redeploy contracts
 
 # View smart contract deployment info
 cat contracts/deployments.json

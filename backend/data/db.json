@@ -1,7 +1,7 @@
 {
   "counters": {
     "metrics": 2,
-    "events": 17,
+    "events": 20,
     "esp32": 0,
     "training": 0,
     "compliance": 0
@@ -64,6 +64,25 @@
       "settled_at": null,
       "created_at": "2026-04-10T11:04:04.970Z",
       "updated_at": "2026-04-10T11:04:52.736Z"
+    },
+    {
+      "id": "sla-f82e25e2-2805-40c2-bba9-c80ccb6b488d",
+      "sla_address": "0xEaDBc0147da3EB028c9e78Afc894E573f0103ADd",
+      "client_address": "0xEc0E0311Ec668871aa78D3d40a35Da21Dfb07eB0",
+      "provider_address": "0x5fb878C36134866B8F1A1335B415F6579C447DC8",
+      "metric_name": "latency",
+      "metric_unit": "percentage",
+      "threshold": 10,
+      "duration": 20,
+      "payment_amount": 2,
+      "provider_stake": 3,
+      "status": "FUNDED",
+      "transaction_hash": null,
+      "created_block_number": 2,
+      "settlement_status": null,
+      "settled_at": null,
+      "created_at": "2026-04-10T15:27:44.049Z",
+      "updated_at": "2026-04-10T15:28:36.002Z"
     }
   ],
   "metrics_data": [
@@ -246,6 +265,36 @@
       "metadata": "{}",
       "event_timestamp": "2026-04-10T13:20:46.012Z",
       "created_at": "2026-04-10T13:20:46.012Z"
+    },
+    {
+      "id": 18,
+      "sla_address": "0xEaDBc0147da3EB028c9e78Afc894E573f0103ADd",
+      "event_type": "SLA_CREATED",
+      "event_description": "{}",
+      "actor_address": "0x5fb878C36134866B8F1A1335B415F6579C447DC8",
+      "metadata": "{}",
+      "event_timestamp": "2026-04-10T15:27:44.057Z",
+      "created_at": "2026-04-10T15:27:44.057Z"
+    },
+    {
+      "id": 19,
+      "sla_address": "0xEaDBc0147da3EB028c9e78Afc894E573f0103ADd",
+      "event_type": "PROVIDER_FUNDED",
+      "event_description": "{\"amount\":\"3\"}",
+      "actor_address": "0x5fb878C36134866B8F1A1335B415F6579C447DC8",
+      "metadata": "{\"amount\":\"3\"}",
+      "event_timestamp": "2026-04-10T15:28:35.991Z",
+      "created_at": "2026-04-10T15:28:35.991Z"
+    },
+    {
+      "id": 20,
+      "sla_address": "0xEaDBc0147da3EB028c9e78Afc894E573f0103ADd",
+      "event_type": "PROVIDER_ACCEPTED",
+      "event_description": "{}",
+      "actor_address": "0x5fb878c36134866b8f1a1335b415f6579c447dc8",
+      "metadata": "{}",
+      "event_timestamp": "2026-04-10T15:28:35.997Z",
+      "created_at": "2026-04-10T15:28:35.997Z"
     }
   ],
   "ml_training_data": []

@@ -112,13 +112,18 @@ See **QUICKSTART.md** for complete step-by-step setup from scratch.
 ### Quick Start (If Already Setup)
 
 ```bash
-# Terminal 1: Blockchain
-npm run dev:contracts
+# 1) Start Ganache Desktop manually (outside this repo)
+#    RPC: http://127.0.0.1:7545
+#    Chain ID: 1337 (or what Ganache shows)
 
-# Terminal 2: Backend
+# 2) Deploy contracts to Ganache via Hardhat
+cd contracts
+npm run deploy:ganache
+
+# 3) Start Backend
 npm run dev:backend
 
-# Terminal 3: Frontend
+# 4) Start Frontend
 npm run dev:frontend
 
 # Then open http://localhost:3000
@@ -131,20 +136,15 @@ npm run dev:frontend
 If you see **"SLA address could not be extracted from transaction logs"** when creating an SLA:
 
 ### Root Cause
-The contract address in `frontend/.env` is from a previous Hardhat run. When Hardhat restarts, it creates a fresh blockchain with new contract addresses.
+The contract address in `frontend/.env` is from a previous Ganache workspace/session. If chain state changed, old addresses are invalid.
 
 ### Quick Fix (2 Minutes)
 
-**Step 1:** Redeploy contracts
+**Step 1:** Ensure Ganache Desktop is running, then redeploy contracts
 ```bash
-# Stop Hardhat: Ctrl+C in Terminal 1
-
-# Restart Hardhat
-npm run dev:contracts
-
-# In a new terminal:
+# In terminal:
 cd contracts
-npx hardhat run scripts/deploy.js --network localhost
+npm run deploy:ganache
 ```
 
 **Step 2:** Copy the new contract address from deployment output, then:
@@ -177,13 +177,17 @@ See **QUICKSTART.md** for complete setup from scratch.
 ### TL;DR - If Already Setup
 
 ```bash
-# Terminal 1: Blockchain
-npm run dev:contracts
+# 1) Start Ganache Desktop manually
+#    RPC: http://127.0.0.1:7545, Chain ID: 1337
 
-# Terminal 2: Backend
+# 2) Deploy contracts
+cd contracts
+npm run deploy:ganache
+
+# 3) Backend
 npm run dev:backend
 
-# Terminal 3: Frontend
+# 4) Frontend
 npm run dev:frontend
 
 # Then open http://localhost:3000
@@ -196,22 +200,27 @@ npm run dev:frontend
    npm run setup
    ```
 
-2. **Start blockchain** (Terminal 1)
+2. **Start Ganache Desktop manually**
+   - RPC: `http://127.0.0.1:7545`
+   - Chain ID: `1337` (or as shown in Ganache)
+
+3. **Deploy contracts**
    ```bash
-   npm run dev:contracts
+   cd contracts
+   npm run deploy:ganache
    ```
 
-3. **Start backend** (Terminal 2)
+4. **Start backend** (Terminal 2)
    ```bash
    npm run dev:backend
    ```
 
-4. **Start frontend** (Terminal 3)
+5. **Start frontend** (Terminal 3)
    ```bash
    npm run dev:frontend
    ```
 
-5. **Open browser** → http://localhost:3000
+6. **Open browser** → http://localhost:3000
    - Click "Connect Wallet"
    - Select MetaMask account
    - Sign the authentication message
@@ -301,7 +310,7 @@ Each folder has detailed docs:
 npm run setup              # Install all dependencies
 
 # Development (run in parallel terminals)
-npm run dev:contracts     # Start Hardhat node (port 8545)
+npm run deploy:ganache    # Deploy contracts to Ganache Desktop (RPC 7545)
 npm run dev:backend       # Start Oracle service (port 3001)
 npm run dev:frontend      # Start React app (port 3000)
 
@@ -318,7 +327,7 @@ npm run test:backend      # Backend tests
 
 # Deployment (contracts)
 cd contracts
-npx hardhat run scripts/deploy.js --network localhost
+npm run deploy:ganache
 ```
 
 ---
@@ -334,6 +343,7 @@ npx hardhat run scripts/deploy.js --network localhost
 ## 🔐 Security Notes
 
 - **Local Development**: Uses Hardhat test accounts (never use real keys)
+- **Ganache Desktop**: Use account keys from Ganache UI only for local development
 - **Oracle Execution**: Oracle account must have funds for gas
 - **MetaMask**: Always verify transaction details before signing
 - **API Keys**: Store securely in `.env`, never commit to git
@@ -429,16 +439,16 @@ Create `.env` files in each folder:
 **Root & Backend (`.env`)**
 
 ```
-RPC_URL=http://localhost:8545
-PRIVATE_KEY=your_private_key_here
+RPC_URL=http://127.0.0.1:7545
+PRIVATE_KEY=your_ganache_private_key_here
 ORACLE_ADDRESS=your_address
 ```
 
 **Frontend (`.env.local`)**
 
 ```
-REACT_APP_CONTRACT_ADDRESS=deployed_contract_address
-REACT_APP_RPC_URL=http://localhost:8545
+VITE_CONTRACT_ADDRESS=deployed_factory_address
+VITE_RPC_URL=http://127.0.0.1:7545
 ```
 
 ## Testing

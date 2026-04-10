@@ -9,7 +9,6 @@
     "dev:frontend": "cd frontend && npm run dev",
     "dev:backend": "cd backend && npm run dev",
     "dev:contracts": "cd contracts && npx hardhat node",
-    "dev:ganache": "npx ganache --server.host 127.0.0.1 --server.port 7545 --chain.chainId 1337",
     "deploy:ganache": "cd contracts && npm run deploy:ganache",
     "build": "npm run build:contracts && npm run build:frontend && npm run build:backend",
     "build:frontend": "cd frontend && npm run build",
