@@ -24,17 +24,19 @@ This system automates SLA management by:
 ```
 ┌─────────────────────────────────────────────┐
 │         React Frontend (Port 3000)          │
+│  • MetaMask wallet authentication           │
 │  • Create SLAs, Accept/Decline              │
 │  • Real-time metrics & status               │
-│  • WebSocket for live updates               │
+│  • SLA history & event logs                 │
 └──────────────┬──────────────────────────────┘
-               │
+               │ (Bearer JWT Token)
 ┌──────────────┴──────────────────────────────┐
 │      Express Backend (Port 3001)            │
 │  • REST API for metrics & SLAs              │
+│  • Wallet signature verification            │
+│  • JSON file database (backend/data/)      │
+│  • Role inference from SLA participation   │
 │  • WebSocket server for real-time          │
-│  • PostgreSQL database                     │
-│  • Oracle logic for automation             │
 └──────────────┬──────────────────────────────┘
                │
 ┌──────────────┴──────────────────────────────┐
@@ -51,6 +53,22 @@ This system automates SLA management by:
 │  • Any HTTP endpoint                       │
 └─────────────────────────────────────────────┘
 ```
+
+### Database
+
+- **Development**: JSON file-backed persistence (`backend/data/db.json`)
+- **Production**: PostgreSQL support (configurable via environment)
+- **Features**: Full CRUD operations, atomic writes, auto-increment IDs
+
+### Authentication
+
+- **Wallet Login**: MetaMask signature verification via `ethers.verifyMessage()`
+- **JWT Tokens**: Stateless authentication with Bearer tokens
+- **Role Inference**: Automatically determined from blockchain SLA participation
+  - **customer** - wallet is SLA client
+  - **company** - wallet is SLA provider  
+  - **company-customer** - wallet is both client and provider
+  - **administrator** - wallet in `ADMIN_ADDRESSES` environment list
 
 ---
 
@@ -85,9 +103,76 @@ Parametric-SLA/
 
 ---
 
+## 🚀 Getting Started
+
+### First Time Setup?
+
+See **QUICKSTART.md** for complete step-by-step setup from scratch.
+
+### Quick Start (If Already Setup)
+
+```bash
+# Terminal 1: Blockchain
+npm run dev:contracts
+
+# Terminal 2: Backend
+npm run dev:backend
+
+# Terminal 3: Frontend
+npm run dev:frontend
+
+# Then open http://localhost:3000
+```
+
+---
+
+## ⚠️ Troubleshooting: Contract Not Found Error
+
+If you see **"SLA address could not be extracted from transaction logs"** when creating an SLA:
+
+### Root Cause
+The contract address in `frontend/.env` is from a previous Hardhat run. When Hardhat restarts, it creates a fresh blockchain with new contract addresses.
+
+### Quick Fix (2 Minutes)
+
+**Step 1:** Redeploy contracts
+```bash
+# Stop Hardhat: Ctrl+C in Terminal 1
+
+# Restart Hardhat
+npm run dev:contracts
+
+# In a new terminal:
+cd contracts
+npx hardhat run scripts/deploy.js --network localhost
+```
+
+**Step 2:** Copy the new contract address from deployment output, then:
+```bash
+# Edit frontend/.env
+# Update this line with the new address from Step 1:
+VITE_CONTRACT_ADDRESS=0x...
+```
+
+**Step 3:** Reload browser
+- Press **F5** or **Ctrl+Shift+R** (hard refresh)
+
+**Step 4:** Verify
+- Click avatar menu → "System Diagnostics"
+- Wait for checks → should all be ✅
+
+### System Diagnostics
+
+If deployment issues occur, use the built-in diagnostics:
+- In browser, click your avatar → **"System Diagnostics"**
+- Automatically checks contract, wallet, network, and balance
+- Shows clear error messages with fix instructions
+
+---
+
 ## 🚀 Quick Start (2 Minutes)
 
-See **QUICKSTART.md** for complete setup from scratch (includes ESP32 integration).
+See **QUICKSTART.md** for complete setup from scratch.
 
 ### TL;DR - If Already Setup
 
@@ -103,6 +188,34 @@ npm run dev:frontend
 
 # Then open http://localhost:3000
 ```
+
+### First Time? Follow This:
+
+1. **Install dependencies**
+   ```bash
+   npm run setup
+   ```
+
+2. **Start blockchain** (Terminal 1)
+   ```bash
+   npm run dev:contracts
+   ```
+
+3. **Start backend** (Terminal 2)
+   ```bash
+   npm run dev:backend
+   ```
+
+4. **Start frontend** (Terminal 3)
+   ```bash
+   npm run dev:frontend
+   ```
+
+5. **Open browser** → http://localhost:3000
+   - Click "Connect Wallet"
+   - Select MetaMask account
+   - Sign the authentication message
+   - View SLAs (seed data provided)
 
 ---
 

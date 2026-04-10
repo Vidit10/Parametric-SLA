@@ -9,6 +9,7 @@ import logger from "./logger.js";
 import WebSocketManager from "./websocket.js";
 
 // Route imports
+import authRoutes from "./routes/authRoutes.js";
 import esp32Routes from "./routes/esp32Routes.js";
 import metricsRoutes from "./routes/metricsRoutes.js";
 import oracleRoutes from "./routes/oracleRoutes.js";
@@ -48,6 +49,7 @@ app.get("/health", (req, res) => {
 });
 
 // Routes
+app.use("/api/auth", authRoutes);
 app.use("/api/esp32", esp32Routes);
 app.use("/api/metrics", metricsRoutes);
 app.use("/api/oracle", oracleRoutes);

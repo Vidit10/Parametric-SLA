@@ -105,7 +105,13 @@ export default function CreateSLA() {
 
     setLoading(true);
     try {
-      // Call contract service to create SLA
+      // First, verify the contract is deployed
+      console.log("🔍 Step 1: Verifying contract deployment...");
+      await contractService.verifyContractDeployment();
+      console.log("✅ Contract verified");
+
+      // Now create the SLA
+      console.log("🚀 Step 2: Creating SLA...");
       const txHash = await contractService.createSLA({
         provider: formData.providerAddress,
         metric: formData.metricType,
@@ -115,7 +121,7 @@ export default function CreateSLA() {
         providerStake: parseFloat(formData.providerStake),
       });
 
-      console.log("SLA created with transaction:", txHash);
+      console.log("✅ SLA created with transaction:", txHash);
       setSubmitted(true);
 
       setTimeout(() => {
@@ -123,7 +129,7 @@ export default function CreateSLA() {
       }, 2000);
     } catch (error) {
       const errorMsg = error.message || "Failed to create SLA";
-      console.error("Error creating SLA:", error);
+      console.error("❌ Error creating SLA:", error);
       setErrors({ submit: errorMsg });
       setStoreError(errorMsg);
     } finally {

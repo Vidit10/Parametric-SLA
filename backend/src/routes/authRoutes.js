@@ -2,6 +2,7 @@ import express from "express";
 import jwt from "jsonwebtoken";
 import { ethers } from "ethers";
 import logger from "../utils/logger.js";
+import db from "../db.js";
 
 const router = express.Router();
 const JWT_SECRET =
@@ -65,8 +66,9 @@ router.post("/wallet-login", async (req, res) => {
       return res.status(401).json({ error: "Invalid signature" });
     }
 
-    // Determine role based on address (can be extended with contract query)
-    let role = "client"; // Default role
+    // Determine role from database participation + configured admins
+    let role = "client";
+    let identity = "customer";
     const adminAddresses = (process.env.ADMIN_ADDRESSES || "").split(",");
     if (
       adminAddresses.some(
@@ -74,11 +76,17 @@ router.post("/wallet-login", async (req, res) => {
       )
     ) {
       role = "admin";
+      identity = "administrator";
+    } else {
+      const roleInfo = await db.getRoleForAddress(address);
+      role = roleInfo.appRole;
+      identity = roleInfo.identity;
     }
 
     const user = {
       address: ethers.getAddress(address),
       role,
+      identity,
       id: address,
       loginTime: new Date(),
     };
@@ -92,6 +100,8 @@ router.post("/wallet-login", async (req, res) => {
       success: true,
       token,
       user,
+      role,
+      identity,
       message: "Wallet login successful",
     });
   } catch (error) {

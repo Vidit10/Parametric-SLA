@@ -36,7 +36,7 @@ const useAuthStore = create(
             name: walletAddress.slice(0, 6) + "..." + walletAddress.slice(-4),
             ...userData,
           },
-          token: `wallet_${walletAddress}`,
+          token: userData.token || `wallet_${walletAddress}`,
         }),
 
       // Update wallet info

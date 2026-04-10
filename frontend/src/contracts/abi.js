@@ -159,12 +159,18 @@ export const SLA_FACTORY_ABI = [
   },
   {
     "type": "event",
-    "name": "SLACreated",
+    "name": "SLADeployed",
     "inputs": [
       {"name": "slaAddress", "indexed": true, "type": "address"},
       {"name": "client", "indexed": true, "type": "address"},
-      {"name": "provider", "indexed": true, "type": "address"},
-      {"name": "timestamp", "type": "uint256"}
+      {"name": "provider", "indexed": true, "type": "address"}
     ]
+  },
+  {
+    "name": "getUserSLAs",
+    "type": "function",
+    "stateMutability": "view",
+    "inputs": [{"name": "_user", "type": "address"}],
+    "outputs": [{"name": "", "type": "address[]"}]
   }
 ];

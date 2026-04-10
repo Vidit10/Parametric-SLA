@@ -45,9 +45,85 @@ Install these first:
 - **Git**: [git-scm.com](https://git-scm.com/)
 - **npm**: Comes with Node.js
 - **MetaMask**: [metamask.io](https://metamask.io/)
-- **PostgreSQL** (optional, for production): [postgresql.org](https://www.postgresql.org/)
 
 Verify installation:
+
+```bash
+node --version    # v16 or higher
+npm --version     # v8 or higher
+git --version
+```
+
+---
+
+## Database Architecture (JSON-Based)
+
+This project uses **JSON file-based persistence** for development:
+
+- **Location**: `backend/data/db.json`
+- **Format**: Structured JSON with all SLA data, metrics, and events
+- **Seed Data**: Pre-loaded with 1 example SLA for testing
+- **No setup required**: Works immediately without database server
+- **Production**: Can be switched to PostgreSQL via environment config
+
+### Data Structure
+
+```json
+{
+  "counters": { "metrics": 2, "events": 2 },
+  "sla_records": [ /* all SLAs */ ],
+  "metrics_data": [ /* collected metrics */ ],
+  "sla_events": [ /* history logs */ ]
+}
+```
+
+### Seed Data Included
+
+When you first run the backend, it includes:
+- **1 Example SLA**: Uptime monitoring (95% threshold)
+- **2 Metrics**: Sample data points showing compliance
+- **2 Events**: Creation and notification logs
+
+This lets you test the full flow immediately without creating anything manually.
+
+---
+
+## Authentication System
+
+The system uses **MetaMask wallet authentication** with role inference:
+
+### Login Flow
+
+1. **Connect Wallet** → Select MetaMask account
+2. **Get Message** → Backend returns message to sign
+3. **Sign Message** → Approve in MetaMask (no gas cost)
+4. **Backend Verification** → Confirms signature authenticity
+5. **Role Inference** → System checks if wallet is client/provider in any SLA
+6. **JWT Token** → Receive authentication token
+7. **Automatic Redirect** → Go to SLA list page
+
+### Role Identification
+
+The backend automatically identifies your role by checking SLA participation:
+
+| Role | Condition | Badge in UI |
+|------|-----------|------------|
+| **customer** | Wallet is a client in any SLA | "You are customer" |
+| **company** | Wallet is a provider in any SLA | "You are company" |
+| **company-customer** | Wallet is both client and provider | Shows both |
+| **administrator** | Wallet in `ADMIN_ADDRESSES` env var | Full system access |
+
+### Seed Account Roles
+
+For testing, the included seed data defines:
+
+| Account | Address | Role | Private Key |
+|---------|---------|------|-------------|
+| #0 | 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266 | Customer | `0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80` |
+| #1 | 0x70997970C51812dc3A010C7d01b50e0d17dc79C8 | Company | `0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d` |
+
+→ Log in with Account #0 to see the example SLA as the client
+→ Log in with Account #1 to see it as the provider
 ```bash
 node --version
 npm --version
@@ -56,118 +132,263 @@ git --version
 
 ---
 
-## Setup (First Time Only)
+## Quick Setup (5 Minutes)
 
-### Step 1: Navigate to Project
+### Step 1: Clone & Install
 
 ```bash
+cd ~/Documents/GitHub
+git clone https://github.com/Vidit10/Parametric-SLA.git
 cd Parametric-SLA
-```
-
-### Step 2: Install Dependencies
-
-```bash
 npm run setup
 ```
 
-This installs packages for:
-- Root project
-- Frontend (React)
-- Backend (Node.js)
-- Contracts (Hardhat)
-
-**Time: 2-3 minutes**
+**What this does:**
+- Installs Node packages for root, frontend, backend, and contracts
+- Sets up all dependencies
+- Time: 2-3 minutes
 
 ---
 
-## MetaMask Setup (One-Time)
+### Step 2: Compile & Deploy Smart Contracts
 
-### 1. Add Custom Network
+#### Option A: Hardhat node (existing flow)
 
-1. Open MetaMask
-2. Click network dropdown (top left) → **"Add Network"**
-3. Enter:
+```bash
+cd contracts
+npx hardhat compile
+npx hardhat run scripts/deploy.js --network localhost
+```
+
+**Note:** Make sure Hardhat node is running first (see Step 4 below)
+
+#### Option B: Ganache node + Hardhat deploy (visual flow)
+
+```bash
+# Terminal 1 - start Ganache
+npm run dev:ganache
+
+# Terminal 2 - deploy using Hardhat to Ganache
+cd contracts
+npm run deploy:ganache
+```
+
+Use this when you want to visualize transactions and accounts in Ganache UI while still using Hardhat compile/deploy tooling.
+
+---
+
+### Step 3: Start All Services (Use 4 Terminals)
+
+Open 4 terminal windows in the `Parametric-SLA` directory:
+
+#### **Terminal 1: Frontend** (Port 3000/3002)
+```bash
+npm run dev:frontend
+```
+- React development server
+- Opens on http://localhost:3000 (or next available port)
+- Hot reloads on file changes
+
+#### **Terminal 2: Smart Contracts** (Port 8545)
+```bash
+npm run dev:contracts
+```
+- Starts Hardhat local blockchain
+- Mines transactions automatically
+- Exposes Ethereum RPC on `http://localhost:8545`
+
+#### **Terminal 3: Backend API Server** (Port 3001)
+```bash
+cd backend
+npm run server
+```
+- Express.js REST API server
+- Serves `/api/auth`, `/api/sla`, `/api/metrics` endpoints
+- Uses JSON database at `backend/data/db.json`
+
+#### **Terminal 4: Oracle Service** (Monitoring)
+```bash
+cd backend
+npm run dev
+```
+- Background Oracle process
+- Monitors SLA contracts
+- Submits metric updates
+- Processes events
+
+---
+
+### Step 4: Configure MetaMask (One-Time)
+
+#### Add Hardhat Network (if using Option A)
+
+1. Open MetaMask browser extension
+2. Click **network dropdown** (top-left) → **"Add Network"**
+3. Enter these details:
    - **Network Name**: `LocalHost Hardhat`
    - **RPC URL**: `http://127.0.0.1:8545`
    - **Chain ID**: `31337`
-   - **Currency**: `ETH`
+   - **Currency Symbol**: `ETH`
+   - **Block Explorer**: (leave blank)
 4. Click **"Save"**
 
-### 2. Import Test Accounts
+#### Add Ganache Network (if using Option B)
 
-**For Client Account:**
+1. Open MetaMask browser extension
+2. Click **network dropdown** (top-left) → **"Add Network"**
+3. Enter these details:
+  - **Network Name**: `Local Ganache`
+  - **RPC URL**: `http://127.0.0.1:7545`
+  - **Chain ID**: `1337`
+  - **Currency Symbol**: `ETH`
+  - **Block Explorer**: (leave blank)
+4. Click **"Save"**
 
-1. Click MetaMask account icon → **"Import Account"**
-2. Paste the Account #0 private key from Terminal 1:
+#### Import Test Accounts
+
+**Account #0 - Client:**
+1. In MetaMask, click **account icon** → **"Import Account"**
+2. Choose **"Private Key"** method
+3. Paste:
    ```
    0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80
    ```
-3. Name it: `Test Client`
+4. Click **"Import"** → Name it `Test Client`
 
-**For Provider Account:**
-
-1. Same process, use Account #1 private key:
+**Account #1 - Provider:**
+1. Repeat the import process
+2. Paste:
    ```
    0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d
    ```
-2. Name it: `Test Provider`
+3. Name it `Test Provider`
+
+**Account #2 - Extra (Optional):**
+```
+0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a
+```
 
 ---
 
-## Access the Application
+## 🚀 Running the Application
 
-Open in your browser (frontend is deployed here):
+### Open in Browser
+
+Once all 4 terminals are running:
 
 ```
 http://localhost:3000
 ```
 
-### First Steps
+### First Login
 
-1. **Connect MetaMask** (Make sure you're on "LocalHost Hardhat" network)
-2. **Login** with your test account
-3. **Explore**:
-   - Click "Create SLA" to create new SLA
-   - Switch to Provider account to accept it
-   - Monitor metrics on dashboard
-   - Check real-time updates
+1. **Connect Wallet** → Select MetaMask account (Account #0)
+2. **Sign Message** → Approve in MetaMask popup (no gas cost)
+3. **Automatic Redirect** → See SLA list page
+4. **Role Badge** → "You are customer" (because Account #0 is the client in seed SLA)
+
+### Test with Seed Data
+
+The system pre-loads 1 example SLA for testing:
+
+1. **View Seed SLA**
+   - Address: `0x0000...0001`
+   - Metric: Uptime (95% threshold)
+   - Status: CREATED
+   - Shows your role based on account
+
+2. **Click "View More"**
+   - Opens modal with event history
+   - Shows timestamps and event types
+   - Example: SLA_CREATED, PROVIDER_NOTIFIED
+
+3. **Switch Accounts**
+   - In MetaMask, select Account #1
+   - Refresh or reload page
+   - Role badge changes to "You are company"
+   - Same SLA visible (you're the provider)
 
 ---
 
-## Complete SLA Workflow
+## 📋 Verification Checklist
+
+Before proceeding, verify:
+
+- [ ] All 4 terminals running without errors
+- [ ] Frontend accessible at http://localhost:3000 (or 3002)
+- [ ] Backend API responding at http://localhost:3001/health
+- [ ] Hardhat blockchain on http://localhost:8545
+- [ ] MetaMask connected to LocalHost Hardhat network
+- [ ] Can see seed SLA in the list
+- [ ] "View More" opens history modal with 2 events
+
+---
+
+## Testing the Seed SLA
+
+The system comes with 1 example SLA already in the database. Here's how to test it:
+
+### As Client (Account #0: 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266)
+
+1. Open http://localhost:3000
+2. Click **"Connect Wallet"**
+3. Select MetaMask Account #0
+4. Click **"Sign Message"** (in MetaMask popup)
+5. You should see:
+   - ✅ Role badge: **"You are customer"**
+   - ✅ 1 SLA in list: **"uptime"** metric with 95% threshold
+   - ✅ Payment: 5 ETH, Provider stake: 2 ETH
+6. Click **"View More"** to see history:
+   - Event 1: SLA_CREATED (2026-04-10T00:00:00Z)
+   - Event 2: PROVIDER_NOTIFIED (2026-04-10T00:05:00Z)
+
+### As Provider (Account #1: 0x70997970C51812dc3A010C7d01b50e0d17dc79C8)
+
+1. In MetaMask, **switch to Account #1**
+2. Refresh the page (or just click the list again)
+3. You should see:
+   - ✅ Role badge: **"You are company"**
+   - ✅ Same 1 SLA in list (because you're the provider)
+   - ✅ Same event history
+
+---
+
+## Create a New SLA Workflow
 
 ### As Client (Account #0)
 
-1. Go to **Create SLA**
+1. Click **"Create New SLA"** button
 2. Fill in:
-   - **Metric**: "Uptime %"
-   - **Threshold**: 99.5
+   - **Metric Name**: "Uptime %"
+   - **Threshold**: 99.5%
    - **Duration**: 30 days
-   - **Payment**: 100
-   - **Provider Address**: Account #1 (0x70997970C51812e339D9B73b0245603...)
-3. Click **Create SLA**
+   - **Payment Amount**: 10 ETH
+   - **Provider Address**: Account #1 (0x70997970C51812dc3A010C7d01b50e0d17dc79C8)
+3. Click **"Create SLA"**
 4. Approve MetaMask transaction
-5. Wait for confirmation
+5. Wait for confirmation → New SLA appears in list
 
 ### As Provider (Account #1)
 
-1. Switch to Provider account in MetaMask
-2. Go back to frontend (or refresh)
-3. You'll see a pending SLA request
-4. Click **Accept** or **Decline**
-5. Approve MetaMask transaction
-6. If accepted, deposit stake in follow-up transaction
+1. Refresh page (or switch to Account #1 in MetaMask)
+2. You'll see both SLAs now:
+   - Original seed SLA (as provider)
+   - New SLA (pending acceptance)
+3. For the new SLA, click **"Accept"** or **"Decline"**
+4. If accepting, approve MetaMask transaction
+5. Then deposit your stake in follow-up transaction
 
 ### Back as Client
 
-1. Deposit funds in the escrow
+1. Return to Account #0
+2. Deposit your funds in the escrow to activate the SLA
 
 ### SLA Becomes Active
 
 - Both have funded contract
-- Metrics can now be submitted
-- Oracle monitors for breaches
-- Real-time updates on dashboard
+- Status changes to ACTIVE
+- Metrics can now be monitored
+- Backend Oracle tracks compliance
 
 ---
 
@@ -420,6 +641,7 @@ npm run dev:frontend -- --port 3001
 lsof -i :3000    # Frontend
 lsof -i :3001    # Backend
 lsof -i :8545    # Blockchain
+lsof -i :7545    # Ganache
 
 # View logs
 tail -f backend/logs/oracle.log
@@ -438,96 +660,9 @@ cat contracts/deployments.json
 
 ---
 
-<!-- ## Next Steps
-
-1. **Read the docs**:
-   - `README.md` - Project overview
-   - `ARCHITECTURE.md` - System design
-   - `API.md` - All endpoints
-
-2. **Explore code**:
-   - `frontend/README.md` - React structure
-   - `backend/README.md` - API implementation
-   - `contracts/README.md` - Smart contract design
-
-3. **Advanced features**:
-   - Custom metrics
-   - Multiple SLAs
-   - Analytics dashboard
-   - Production deployment
-
---- -->
-
-<!-- ## Support
-
-If something goes wrong:
-
-1. **Check logs**:
-   ```bash
-   # Frontend
-   Check browser console (F12)
-   
-   # Backend
-   tail -f backend/logs/oracle.log
-   
-   # Contracts
-   Check Terminal 1 output
-   ```
-
-2. **Verify services running**:
-   - Blockchain: http://localhost:8545/
-   - Backend: http://localhost:3001/
-   - Frontend: http://localhost:3000/
-
-3. **Review troubleshooting** section above
-
-4. **Check README files** in each folder
-
---- -->
-
-<!-- **You're all set! 🎉** Go to http://localhost:3000 and create your first SLA!
-    ↓
-Oracle Backend (Node.js)
-    ↓ (Fetch Data)
-    ↓
-External APIs / Sensors
-    ↓
-Oracle Submit Metric
-    ↓
-Smart Contract Update
-    ↓ (Emit Event)
-    ↓
-Frontend Listen & Update
-``` -->
-
-<!-- ## Security Notes
-
-**Development Only**
-
-- Uses test private keys (NEVER use in production)
-- Hardhat node doesn't persist data
-- No authentication/authorization
-- Contracts are examples, not audited
-
-## Next Steps
-
-1. **Understand Smart Contracts**: Read `contracts/contracts/SLAContract.sol`
-2. **Study Oracle Logic**: Review `backend/src/oracle.js`
-3. **Explore Frontend**: Check `frontend/src/pages/Dashboard.jsx`
-4. **Run Tests**: Execute `npm run test`
-5. **Deploy to Testnet**: Use Sepolia or Goerli (requires gas) -->
-
 ## Resources
 
 - [Hardhat Documentation](https://hardhat.org/)
 - [Ethers.js Docs](https://docs.ethers.org/)
 - [Solidity Docs](https://docs.soliditylang.org/)
 - [React Docs](https://react.dev/)
-
-<!-- ## Support
-
-Check logs in:
-
-- **Frontend**: Browser DevTools (F12)
-- **Backend**: `backend/logs/oracle.log`
-- **Contracts**: Hardhat console output in Terminal 1 -->

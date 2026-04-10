@@ -16,7 +16,7 @@ class WalletService {
   }
 
   /**
-   * Initialize Web3 provider
+   * Initialize Web3 provider with ENS disabled for local networks
    */
   async initializeProvider() {
     if (!this.isWalletAvailable()) {
@@ -27,6 +27,25 @@ class WalletService {
 
     try {
       this.provider = new ethers.BrowserProvider(window.ethereum);
+      
+      // Disable ENS resolution on local networks (Hardhat doesn't support ENS)
+      const network = await this.provider.getNetwork();
+      if (network.chainId === 31337n || network.name === "unknown" || network.name === "hardhat") {
+        // Override the _network property to disable ENS
+        Object.defineProperty(this.provider, "_network", {
+          value: { ...network, ensAddress: null },
+          writable: true,
+        });
+        
+        // Also override resolveName to prevent any ENS resolution attempts
+        this.provider.resolveName = async (name) => {
+          if (name && (name.endsWith(".eth") || name.includes(".reverse"))) {
+            return null;
+          }
+          return name;
+        };
+      }
+      
       return this.provider;
     } catch (error) {
       console.error("Failed to initialize provider:", error);
@@ -116,6 +135,11 @@ class WalletService {
       await this.requestAccount();
     }
     return this.signer;
+  }
+
+  async signMessage(message) {
+    const signer = await this.getSigner();
+    return signer.signMessage(message);
   }
 
   /**

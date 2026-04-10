@@ -80,7 +80,6 @@ function Navbar() {
     } else if (role === "provider") {
       links.push({ label: "Dashboard", path: "/provider-dashboard" });
       links.push({ label: "Available SLAs", path: "/sla-list" });
-      links.push({ label: "My Stakes", path: "/my-stakes" });
     }
 
     return links;
@@ -210,6 +209,17 @@ function Navbar() {
                 >
                   Role: <strong>{role?.toUpperCase()}</strong>
                 </Typography>
+              </MenuItem>
+
+              <Divider />
+
+              <MenuItem
+                onClick={() => {
+                  handleClose();
+                  navigate("/diagnostics");
+                }}
+              >
+                System Diagnostics
               </MenuItem>
 
               {isWalletConnected && walletAddress ? (

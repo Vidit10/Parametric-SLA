@@ -2,6 +2,7 @@ import express from "express";
 import logger from "../utils/logger.js";
 import { authMiddleware } from "../middleware/authMiddleware.js";
 import db from "../db.js";
+import { ethers } from "ethers";
 
 const router = express.Router();
 
@@ -68,12 +69,15 @@ router.get("/:slaId", authMiddleware, async (req, res) => {
 router.post("/", authMiddleware, async (req, res) => {
   try {
     const {
+      slaAddress,
       provider,
       metric,
       threshold,
       duration,
       clientPayment,
       providerStake,
+      transactionHash,
+      createdBlockNumber,
     } = req.body;
 
     if (!provider || !metric || !threshold) {
@@ -84,6 +88,7 @@ router.post("/", authMiddleware, async (req, res) => {
 
     // Create SLA record in database
     const slaRecord = await db.createSLARecord({
+      slaAddress,
       client: req.user.address || req.user.email,
       provider,
       metric,
@@ -92,6 +97,8 @@ router.post("/", authMiddleware, async (req, res) => {
       clientPayment: parseFloat(clientPayment),
       providerStake: parseFloat(providerStake),
       status: "CREATED",
+      transactionHash,
+      createdBlockNumber,
     });
 
     res.json({
@@ -102,6 +109,118 @@ router.post("/", authMiddleware, async (req, res) => {
   } catch (error) {
     logger.error(`Error creating SLA: ${error.message}`);
     res.status(500).json({ error: "Failed to create SLA" });
+  }
+});
+
+/**
+ * Resolve and update pending SLA address from transaction hash
+ * POST /api/sla/resolve-address
+ */
+router.post("/resolve-address", authMiddleware, async (req, res) => {
+  try {
+    const { recordId, transactionHash } = req.body;
+
+    if (!recordId) {
+      return res.status(400).json({ error: "recordId is required" });
+    }
+
+    const record = await db.getSLARecordById(recordId);
+    if (!record) {
+      return res.status(404).json({ error: "SLA record not found" });
+    }
+
+    if (ethers.isAddress(record.sla_address)) {
+      return res.json({ success: true, slaAddress: record.sla_address, updated: false });
+    }
+
+    const rpcUrl = process.env.RPC_URL || "http://127.0.0.1:8545";
+    const provider = new ethers.JsonRpcProvider(rpcUrl);
+    let resolvedAddress = null;
+
+    if (transactionHash) {
+      const receipt = await provider.getTransactionReceipt(transactionHash);
+
+      if (receipt) {
+        const iface = new ethers.Interface([
+          "event SLADeployed(address indexed slaAddress, address indexed client, address indexed provider)",
+        ]);
+
+        for (const log of receipt.logs || []) {
+          try {
+            const parsed = iface.parseLog(log);
+            if (parsed?.name === "SLADeployed") {
+              resolvedAddress = parsed.args?.slaAddress || parsed.args?.[0] || null;
+              if (resolvedAddress && ethers.isAddress(resolvedAddress)) {
+                break;
+              }
+            }
+          } catch {
+            continue;
+          }
+        }
+      }
+    }
+
+    if (!resolvedAddress) {
+      const factoryAddress = process.env.SLA_FACTORY_ADDRESS || process.env.VITE_CONTRACT_ADDRESS;
+      if (!factoryAddress || !ethers.isAddress(factoryAddress)) {
+        return res.status(400).json({ error: "Factory address not configured for fallback resolution" });
+      }
+
+      const factoryAbi = [
+        "function getDeployedSLAs() public view returns (address[])",
+      ];
+      const slaAbi = [
+        "function getSLADetails() public view returns (address,address,string,uint256,uint256,uint8)",
+      ];
+
+      const factory = new ethers.Contract(factoryAddress, factoryAbi, provider);
+      const deployed = await factory.getDeployedSLAs();
+
+      const targetClient = (record.client_address || "").toLowerCase();
+      const targetProvider = (record.provider_address || "").toLowerCase();
+      const targetMetric = (record.metric_name || "").toLowerCase();
+      const targetThreshold = Number(record.threshold || 0);
+
+      for (const candidateAddress of deployed) {
+        try {
+          const candidate = new ethers.Contract(candidateAddress, slaAbi, provider);
+          const details = await candidate.getSLADetails();
+          const cClient = (details[0] || "").toLowerCase();
+          const cProvider = (details[1] || "").toLowerCase();
+          const cMetric = (details[2] || "").toLowerCase();
+          const cThreshold = Number(details[3] || 0);
+
+          if (
+            cClient === targetClient &&
+            cProvider === targetProvider &&
+            cMetric === targetMetric &&
+            cThreshold === targetThreshold
+          ) {
+            resolvedAddress = candidateAddress;
+            break;
+          }
+        } catch {
+          continue;
+        }
+      }
+    }
+
+    if (!resolvedAddress || !ethers.isAddress(resolvedAddress)) {
+      return res.status(400).json({ error: "Could not resolve SLA address yet. Ensure contract is deployed and factory address is current." });
+    }
+
+    const updated = await db.updateSLAAddressById(recordId, resolvedAddress);
+
+    res.json({
+      success: true,
+      updated: true,
+      slaAddress: resolvedAddress,
+      sla: updated,
+    });
+  } catch (error) {
+    logger.error(`Error resolving SLA address: ${error.message}`);
+    res.status(500).json({ error: "Failed to resolve SLA address" });
   }
 });
 
@@ -251,6 +370,99 @@ router.post("/:slaId/check-deadline", authMiddleware, async (req, res) => {
 });
 
 /**
+ * Check for SLA breaches
+ * POST /api/sla/:slaId/check-breach
+ */
+router.post("/:slaId/check-breach", authMiddleware, async (req, res) => {
+  try {
+    const { slaId } = req.params;
+
+    logger.info(`Checking breaches for SLA ${slaId}`);
+
+    // Get SLA from database
+    const sla = await db.getSLARecord(slaId);
+    if (!sla) {
+      return res.status(404).json({ error: "SLA not found" });
+    }
+
+    // Get metrics to check for breaches
+    const metrics = await db.getMetricsForSLA(slaId, 1000);
+    const breaches = metrics.filter(m => m.metric_value < sla.threshold);
+    const breachPercentage = metrics.length > 0 ? (breaches.length / metrics.length) * 100 : 0;
+
+    // Breach threshold is 3 consecutive breaches
+    const recentMetrics = metrics.slice(-3);
+    const hasConsecutiveBreaches = recentMetrics.length === 3 && 
+                                   recentMetrics.every(m => m.metric_value < sla.threshold);
+
+    if (hasConsecutiveBreaches || breachPercentage > 50) {
+      // Call contract to trigger breach
+      const { ethers } = await import("ethers");
+      const rpcUrl = process.env.RPC_URL || "http://127.0.0.1:8545";
+      const provider = new ethers.JsonRpcProvider(rpcUrl);
+      const privateKey = process.env.ORACLE_PRIVATE_KEY || 
+        "0x59c6995e6f3789eca1bde2eddcabbb1742f7ee6f13d39fefc959d8269c5f0b6e";
+      
+      const signer = new ethers.Wallet(privateKey, provider);
+
+      const SLA_CONTRACT_ABI = [
+        "function checkBreach() public",
+        "function status() public view returns (uint8)",
+      ];
+
+      const slaContract = new ethers.Contract(slaId, SLA_CONTRACT_ABI, signer);
+      const tx = await slaContract.checkBreach();
+      const receipt = await tx.wait();
+
+      // Update database status to BREACHED
+      await db.updateSLAStatus(slaId, "BREACHED", new Date());
+
+      // Record breach event
+      await db.recordEvent({
+        slaAddress: slaId,
+        eventType: "SLA_BREACHED",
+        client: sla.client_address,
+        provider: sla.provider_address,
+        breachCount: breaches.length,
+      });
+
+      return res.json({
+        success: true,
+        breached: true,
+        message: "SLA has been breached - provider stake forfeited to client",
+        transactionHash: receipt.transactionHash,
+        breachDetails: {
+          consecutiveBreaches: hasConsecutiveBreaches,
+          breachCount: breaches.length,
+          breachPercentage: Math.round(breachPercentage * 100) / 100,
+          totalMetrics: metrics.length,
+        },
+        settlement: {
+          clientReceives: sla.payment_amount + sla.provider_stake,
+          providerReceives: 0,
+          reason: "Provider failed to meet SLA threshold",
+        },
+      });
+    }
+
+    res.json({
+      success: true,
+      breached: false,
+      message: "SLA has not breached yet",
+      breachDetails: {
+        consecutiveBreaches: hasConsecutiveBreaches,
+        breachCount: breaches.length,
+        breachPercentage: Math.round(breachPercentage * 100) / 100,
+        totalMetrics: metrics.length,
+      },
+    });
+  } catch (error) {
+    logger.error(`Failed to check breach: ${error.message}`);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+/**
  * Get SLA settlement details
  * GET /api/sla/:slaId/settlement
  */
@@ -270,9 +482,28 @@ router.get("/:slaId/settlement", authMiddleware, async (req, res) => {
 
     // Get metrics to determine compliance
     const metrics = await db.getMetricsForSLA(slaId, 1000);
+    const breaches = metrics.filter(m => m.metric_value < sla.threshold);
     const compliance = metrics.length > 0
-      ? metrics.filter(m => m.metric_value >= sla.threshold).length / metrics.length * 100
+      ? (1 - (breaches.length / metrics.length)) * 100
       : 0;
+
+    // Determine settlement outcome
+    let settlementOutcome = "PENDING";
+    let clientAmount = 0;
+    let providerAmount = 0;
+    let reason = "";
+
+    if (sla.status === "BREACHED") {
+      settlementOutcome = "BREACHED";
+      clientAmount = sla.payment_amount + sla.provider_stake;
+      providerAmount = 0;
+      reason = "Provider failed to meet SLA threshold - stake forfeited";
+    } else if (sla.status === "SUCCESS" || elapsedSeconds >= sla.duration) {
+      settlementOutcome = "SUCCESS";
+      clientAmount = 0;
+      providerAmount = sla.payment_amount + sla.provider_stake;
+      reason = "Provider met all SLA requirements";
+    }
 
     res.json({
       success: true,
@@ -291,14 +522,45 @@ router.get("/:slaId/settlement", authMiddleware, async (req, res) => {
         providerStake: sla.provider_stake,
       },
       settlement: {
+        outcome: settlementOutcome,
+        reason,
         eligible: elapsedSeconds >= sla.duration,
         timeRemaining: Math.max(0, sla.duration - elapsedSeconds),
-        estimatedPayout: compliance >= 95 ? sla.payment_amount + sla.provider_stake : sla.provider_stake,
+        clientReceives: clientAmount,
+        providerReceives: providerAmount,
+        totalPool: sla.payment_amount + sla.provider_stake,
       },
     });
   } catch (error) {
     logger.error(`Failed to get settlement details: ${error.message}`);
     res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * Delete SLA - only by creator before acceptance
+ */
+router.delete("/:slaId", authMiddleware, async (req, res) => {
+  try {
+    const { slaId } = req.params;
+    const userAddress = req.user.address || req.user.email;
+
+    logger.info(`Deleting SLA ${slaId} by ${userAddress}`);
+
+    const deleted = await db.deleteSLA(slaId, userAddress);
+
+    if (!deleted) {
+      return res.status(404).json({ error: "SLA not found" });
+    }
+
+    res.json({
+      success: true,
+      message: "SLA deleted successfully",
+      deleted,
+    });
+  } catch (error) {
+    logger.error(`Error deleting SLA: ${error.message}`);
+    res.status(400).json({ error: error.message });
   }
 });
 

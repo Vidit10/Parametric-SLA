@@ -10,7 +10,7 @@ function ProtectedRoute({ children, requiredRole = null }) {
   }
 
   if (requiredRole && role !== requiredRole) {
-    return <Navigate to="/unauthorized" replace />;
+    return <Navigate to="/dashboard" replace />;
   }
 
   return children;

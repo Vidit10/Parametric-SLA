@@ -11,12 +11,16 @@ import useAuthStore from "./store/authStore";
 // Pages
 import Login from "./pages/Login";
 import AdminDashboard from "./pages/AdminDashboard";
+import AdminAnalytics from "./pages/AdminAnalytics";
+import AdminUsers from "./pages/AdminUsers";
 import ClientDashboard from "./pages/ClientDashboard";
 import CreateSLA from "./pages/CreateSLA";
 import Dashboard from "./pages/Dashboard";
 import SLAList from "./pages/SLAList";
 import ProviderDashboard from "./pages/ProviderDashboard";
 import SLAMetrics from "./pages/SLAMetrics";
+import SLASettlement from "./pages/SLASettlement";
+import DiagnosticsPage from "./pages/DiagnosticsPage";
 
 // Components
 import Navbar from "./components/Navbar";
@@ -146,6 +150,16 @@ function App() {
             }
           />
 
+          {/* Diagnostics (public, no auth required) */}
+          <Route
+            path="/diagnostics"
+            element={
+              <AppLayout>
+                <DiagnosticsPage />
+              </AppLayout>
+            }
+          />
+
           {/* Protected Routes */}
           <Route
             path="/admin"
@@ -153,6 +167,28 @@ function App() {
               <ProtectedRoute requiredRole="admin">
                 <AppLayout>
                   <AdminDashboard />
+                </AppLayout>
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/admin/analytics"
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <AppLayout>
+                  <AdminAnalytics />
+                </AppLayout>
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/admin/users"
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <AppLayout>
+                  <AdminUsers />
                 </AppLayout>
               </ProtectedRoute>
             }
@@ -203,6 +239,11 @@ function App() {
           />
 
           <Route
+            path="/my-stakes"
+            element={<Navigate to="/provider-dashboard" replace />}
+          />
+
+          <Route
             path="/sla/:slaAddress/metrics"
             element={
               <ProtectedRoute>
@@ -210,6 +251,39 @@ function App() {
                   <SLAMetrics />
                 </AppLayout>
               </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/sla/:slaId/settlement"
+            element={
+              <ProtectedRoute>
+                <AppLayout>
+                  <SLASettlement />
+                </AppLayout>
+              </ProtectedRoute>
+            }
+          />
+
+          {/* Unauthorized Route */}
+          <Route
+            path="/unauthorized"
+            element={
+              <AppLayout>
+                <Box
+                  sx={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    minHeight: "100vh",
+                  }}
+                >
+                  <Box sx={{ textAlign: "center" }}>
+                    <h1>403 - Access Denied</h1>
+                    <p>You do not have permission to access this resource.</p>
+                  </Box>
+                </Box>
+              </AppLayout>
             }
           />
 

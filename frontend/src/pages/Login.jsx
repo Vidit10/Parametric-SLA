@@ -21,6 +21,7 @@ import AccountBalanceWalletIcon from "@mui/icons-material/AccountBalanceWallet";
 import useAuthStore from "../store/authStore";
 import walletService from "../services/walletService";
 import contractService from "../services/contractService";
+import apiService from "../services/apiService";
 
 const StyledContainer = styled(Container)(({ theme }) => ({
   minHeight: "100vh",
@@ -161,30 +162,27 @@ function Login() {
       const { account } = await walletService.requestAccount();
       setConnectedAccount(account);
 
-      // Get user profile from contract
-      try {
-        const profile = await contractService.getUserProfile(account);
-        const derivedRole = profile.role;
+      const { message } = await apiService.getWalletMessage(account);
+      const signature = await walletService.signMessage(message);
+      const authResult = await apiService.walletLogin({
+        address: account,
+        signature,
+        message,
+      });
 
-        // Auto-login with wallet
-        loginWithWallet(account, derivedRole, {
-          name: `${account.slice(0, 6)}...${account.slice(-4)}`,
-          address: account,
-          balance: profile.balance,
-        });
+      const profile = await contractService.getUserProfile(account).catch(() => null);
+      const backendRole = authResult.role || authResult.user?.role || "client";
 
-        // Redirect based on derived role
-        const redirectPath = derivedRole === "admin" ? "/admin" : "/dashboard";
-        navigate(redirectPath);
-      } catch (contractError) {
-        // If contract call fails, still allow login with derived role 'client'
-        console.warn("Could not fetch profile from contract:", contractError);
-        loginWithWallet(account, "client", {
-          name: `${account.slice(0, 6)}...${account.slice(-4)}`,
-          address: account,
-        });
-        navigate("/dashboard");
-      }
+      loginWithWallet(account, backendRole, {
+        name: `${account.slice(0, 6)}...${account.slice(-4)}`,
+        address: account,
+        balance: profile?.balance || null,
+        identity: authResult.identity || authResult.user?.identity || "customer",
+        token: authResult.token,
+      });
+
+      const redirectPath = backendRole === "admin" ? "/admin" : "/dashboard";
+      navigate(redirectPath);
     } catch (err) {
       const errorMsg = err.message || "Failed to connect wallet";
       setError(errorMsg);

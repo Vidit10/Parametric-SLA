@@ -3,7 +3,7 @@
   "chainId": 31337,
   "deployer": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
   "slaFactory": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
-  "deploymentTime": "2026-04-09T19:42:03.933Z",
+  "deploymentTime": "2026-04-10T13:07:23.496Z",
   "blockNumber": "1",
-  "gasPrice": "1775565310"
+  "gasPrice": "1776257450"
 }

@@ -185,7 +185,7 @@ function ClientDashboard() {
           <Button
             variant="contained"
             size="large"
-            onClick={() => navigate("/available-slas")}
+            onClick={() => navigate("/sla-list")}
             sx={{ fontWeight: 600, textTransform: "none", fontSize: "16px" }}
           >
             🔍 Browse Available SLAs

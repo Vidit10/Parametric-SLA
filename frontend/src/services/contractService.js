@@ -6,6 +6,29 @@ class ContractService {
     this.provider = null;
     this.signer = null;
     this.factoryAddress = import.meta.env.VITE_CONTRACT_ADDRESS;
+    this.apiBaseUrl = import.meta.env.VITE_API_BASE_URL || "http://localhost:3001";
+  }
+
+  getAuthToken() {
+    try {
+      const raw = localStorage.getItem("auth-storage");
+      if (!raw) {
+        return null;
+      }
+      const parsed = JSON.parse(raw);
+      return parsed?.state?.token || null;
+    } catch {
+      return null;
+    }
+  }
+
+  getAuthHeaders() {
+    const token = this.getAuthToken();
+    const headers = { "Content-Type": "application/json" };
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+    return headers;
   }
 
   getContractAddress() {
@@ -22,12 +45,79 @@ class ContractService {
 
     try {
       this.provider = new ethers.BrowserProvider(window.ethereum);
+      
+      // Get the network and disable ENS for local networks
+      const network = await this.provider.getNetwork();
+      if (network.chainId === 31337n || network.name === "unknown" || network.name === "hardhat") {
+        // For local networks (Hardhat), disable ENS resolution
+        // Create a custom network object without ENS support
+        const customNetwork = {
+          ...network,
+          ensAddress: null,
+        };
+        // Override the _network property to disable ENS
+        Object.defineProperty(this.provider, "_network", {
+          value: customNetwork,
+          writable: true,
+        });
+        
+        // Also override resolveName to prevent any ENS resolution attempts
+        this.provider.resolveName = async (name) => {
+          if (name && (name.endsWith(".eth") || name.includes(".reverse"))) {
+            return null;
+          }
+          return name;
+        };
+      }
+      
       this.signer = await this.provider.getSigner();
+      
+      // Ensure signer's provider also has ENS disabled
+      if (this.signer.provider && this.signer.provider !== this.provider) {
+        if (network.chainId === 31337n || network.name === "unknown" || network.name === "hardhat") {
+          Object.defineProperty(this.signer.provider, "_network", {
+            value: { ...network, ensAddress: null },
+            writable: true,
+          });
+          this.signer.provider.resolveName = this.provider.resolveName;
+        }
+      }
+      
       return true;
     } catch (error) {
       console.error("Failed to initialize provider:", error);
       throw error;
     }
+  }
+
+  /**
+   * Disable ENS resolution for a contract to avoid issues on Hardhat network
+   * This prevents ethers.js from calling getEnsAddress on unsupported networks
+   */
+  disableENSForContract(contract) {
+    try {
+      // Method 1: Disable at contract's runner provider level
+      if (contract.runner && contract.runner.provider) {
+        const network = contract.runner.provider._network;
+        if (network) {
+          const safeNetwork = { ...network, ensAddress: null };
+          Object.defineProperty(contract.runner.provider, "_network", {
+            value: safeNetwork,
+            writable: true,
+          });
+        }
+      }
+      
+      // Method 2: Disable ENS resolution method if it exists
+      if (contract.runner?.provider?.resolveName) {
+        contract.runner.provider.resolveName = async (name) => {
+          throw new Error(`ENS resolution not supported on this network: ${name}`);
+        };
+      }
+    } catch (e) {
+      console.debug("Note: Could not fully disable ENS resolution", e.message);
+    }
+    return contract;
   }
 
   async requestAccount() {
@@ -51,11 +141,57 @@ class ContractService {
       await this.initializeProvider();
     }
 
-    return new ethers.Contract(
+    const contract = new ethers.Contract(
       this.getContractAddress(),
       SLA_FACTORY_ABI,
       this.signer
     );
+    return this.disableENSForContract(contract);
+  }
+
+  async resolveSLAAddressFromChain(slaRecord) {
+    if (!slaRecord) {
+      throw new Error("SLA record is required for address resolution");
+    }
+
+    const factory = await this.getSLAFactoryContract();
+    const count = Number(await factory.getSLACount());
+
+    const targetClient = (slaRecord.client_address || "").toLowerCase();
+    const targetProvider = (slaRecord.provider_address || "").toLowerCase();
+    const targetMetric = (slaRecord.metric_name || "").toLowerCase();
+    const targetThreshold = Number(slaRecord.threshold || 0);
+
+    for (let i = count - 1; i >= 0; i -= 1) {
+      const candidateAddress = await factory.getSLAByIndex(i);
+      if (!ethers.isAddress(candidateAddress)) {
+        continue;
+      }
+
+      try {
+        const candidate = await this.getSLAContract(candidateAddress);
+        const [cClient, cProvider, , cMetric, cThreshold] = await Promise.all([
+          candidate.client(),
+          candidate.provider(),
+          candidate.status(),
+          candidate.metric(),
+          candidate.threshold(),
+        ]);
+
+        if (
+          (cClient || "").toLowerCase() === targetClient &&
+          (cProvider || "").toLowerCase() === targetProvider &&
+          (cMetric || "").toLowerCase() === targetMetric &&
+          Number(cThreshold || 0) === targetThreshold
+        ) {
+          return candidateAddress;
+        }
+      } catch {
+        continue;
+      }
+    }
+
+    throw new Error("Could not resolve SLA address from chain");
   }
 
   /**
@@ -66,31 +202,103 @@ class ContractService {
       await this.initializeProvider();
     }
 
-    return new ethers.Contract(slaAddress, SLA_CONTRACT_ABI, this.signer);
+    const contract = new ethers.Contract(slaAddress, SLA_CONTRACT_ABI, this.signer);
+    this.disableENSForContract(contract);
+    
+    // Double-check: ensure the signer's provider also has ENS disabled
+    if (this.signer.provider && this.signer.provider.resolveName) {
+      this.signer.provider.resolveName = async (name) => {
+        if (name && (name.endsWith(".eth") || name.includes(".reverse"))) {
+          return null;
+        }
+        return name;
+      };
+    }
+    
+    return contract;
+  }
+
+  /**
+   * Verify the factory contract is deployed and callable
+   */
+  async verifyContractDeployment() {
+    try {
+      console.log("🔍 Verifying contract deployment...");
+      
+      // Initialize provider if not already done
+      if (!this.provider) {
+        console.log("📡 Provider not initialized, initializing now...");
+        await this.initializeProvider();
+      }
+      
+      const factoryAddress = this.getContractAddress();
+      
+      console.log("📍 Factory address from .env:", factoryAddress);
+      
+      // Check if contract address has code
+      const code = await this.provider.getCode(factoryAddress);
+      console.log("📦 Contract bytecode length:", code.length);
+      
+      if (code === "0x") {
+        console.error("❌ CRITICAL: No contract found at address:", factoryAddress);
+        console.error("This address likely exists from a previous Hardhat run.");
+        console.error("\n🔧 SOLUTION:");
+        console.error("1. Stop Hardhat (Ctrl+C in contracts terminal)");
+        console.error("2. Delete contracts/.artifacts-backup/ if it exists");
+        console.error("3. Restart Hardhat: npm run dev:contracts");
+        console.error("4. Deploy contracts: cd contracts && npx hardhat run scripts/deploy.js --network localhost");
+        console.error("5. Copy the new contract address from deployment output");
+        console.error("6. Update VITE_CONTRACT_ADDRESS in frontend/.env");
+        console.error("7. Reload the frontend page (F5)");
+        throw new Error(
+          `Contract not found at ${factoryAddress}. See console for setup instructions.`
+        );
+      }
+      
+      // Try to call a read-only method
+      const contract = await this.getSLAFactoryContract();
+      const count = await contract.getSLACount();
+      console.log("✅ Contract is callable. Current SLA count:", count.toString());
+      
+      // Get network info
+      const network = await this.provider.getNetwork();
+      console.log("🌐 Connected network:", {
+        name: network.name,
+        chainId: network.chainId.toString(),
+      });
+      
+      // Get signer address
+      const signerAddress = await this.getSignerAddress();
+      console.log("👤 Signer address:", signerAddress);
+      
+      // Get balance
+      const balance = await this.provider.getBalance(signerAddress);
+      console.log("💰 Signer balance:", ethers.formatEther(balance), "ETH");
+      
+      return true;
+    } catch (error) {
+      console.error("❌ Contract verification failed:", error.message);
+      if (error.message.includes("Contract not found")) {
+        throw error;
+      }
+      throw new Error(`Failed to verify contract: ${error.message}`);
+    }
   }
 
   async createSLA(params) {
     try {
       const contract = await this.getSLAFactoryContract();
 
-      // Call the backend first to record the SLA creation intent
-      await fetch("http://localhost:3001/api/sla", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          client: await this.signer.getAddress(),
-          provider: params.provider,
-          metric: params.metric,
-          threshold: params.threshold,
-          duration: params.duration,
-          clientPayment: params.clientPayment,
-          providerStake: params.providerStake,
-          status: "CREATED",
-          createdAt: new Date().toISOString(),
-        }),
+      console.log("📝 Creating SLA with params:", {
+        provider: params.provider,
+        metric: params.metric,
+        threshold: params.threshold,
+        duration: params.duration,
+        clientPayment: params.clientPayment,
+        providerStake: params.providerStake,
       });
 
-      // Then call the smart contract
+      // Call the smart contract first
       const tx = await contract.createSLA(
         params.provider,
         params.metric,
@@ -100,11 +308,134 @@ class ContractService {
         ethers.parseEther(params.providerStake.toString()),
       );
 
+      console.log("⏳ Transaction sent:", tx.hash);
       const receipt = await tx.wait();
+      console.log("✅ Transaction confirmed:", receipt.transactionHash);
+      console.log("📊 Block number:", receipt.blockNumber);
+
+      // Extract SLA address from transaction receipt
+      let slaAddress = null;
       
-      // Extract SLA address from logs
-      const slaAddress = receipt.logs[0]?.address || null;
+      if (!receipt || !receipt.logs) {
+        throw new Error("Transaction receipt missing or has no logs");
+      }
+
+      console.log(`📊 Receipt has ${receipt.logs.length} logs`);
+
+      // Try to find SLADeployed event in logs
+      for (let i = 0; i < receipt.logs.length; i++) {
+        const log = receipt.logs[i];
+        console.log(`\n  Log ${i}:`);
+        console.log(`    Address: ${log.address}`);
+        console.log(`    Topics: ${log.topics.length}`);
+        
+        try {
+          const parsed = contract.interface.parseLog(log);
+          if (parsed) {
+            console.log(`    Event: ${parsed.name}`);
+            console.log(`    Args count: ${parsed.args?.length || 0}`);
+            
+            if (parsed.name === "SLADeployed") {
+              // SLADeployed(address indexed slaAddress, address indexed client, address indexed provider)
+              slaAddress = parsed.args[0];
+              console.log(`    ✅ Found SLADeployed at args[0]: ${slaAddress}`);
+              break;
+            }
+          }
+        } catch (err) {
+          console.log(`    Could not parse with factory ABI`);
+          continue;
+        }
+      }
+
+      if (!slaAddress) {
+        console.error("❌ SLADeployed event not found - trying alternative extraction methods");
+        
+        // Fallback: Try to get return value from transaction
+        try {
+          if (receipt.status === 1) {
+            console.log("✅ Transaction was successful, but event not found");
+            console.log("   Attempting to decode return value...");
+            
+            // Try calling the contract method to see return value
+            const returnValue = await contract.createSLA.staticCall(
+              params.provider,
+              params.metric,
+              params.threshold,
+              params.duration,
+              ethers.parseEther(params.clientPayment.toString()),
+              ethers.parseEther(params.providerStake.toString()),
+            );
+            
+            if (returnValue && ethers.isAddress(returnValue)) {
+              slaAddress = returnValue;
+              console.log("✅ Got SLA address from return value:", slaAddress);
+            }
+          } else {
+            throw new Error("Transaction failed with status: " + receipt.status);
+          }
+        } catch (fallbackErr) {
+          console.error("Fallback extraction also failed:", fallbackErr.message);
+        }
+      }
+
+      if (!slaAddress) {
+        console.error("❌ CRITICAL: Could not extract SLA address by any method");
+        console.error("   Receipt logs:", receipt.logs.length);
+        throw new Error("SLA address could not be extracted from transaction logs - deployment may have failed");
+      }
+
+      console.log("🎉 SLA deployed at:", slaAddress);
+
+      // Persist to backend JSON DB
+      console.log("📤 Persisting to backend...");
+      const clientAddress = await this.getSignerAddress();
       
+      const createResponse = await fetch(`${this.apiBaseUrl}/api/sla`, {
+        method: "POST",
+        headers: this.getAuthHeaders(),
+        body: JSON.stringify({
+          slaAddress,
+          client: clientAddress,
+          provider: params.provider,
+          metric: params.metric,
+          threshold: params.threshold,
+          duration: params.duration,
+          clientPayment: params.clientPayment,
+          providerStake: params.providerStake,
+          status: "CREATED",
+          transactionHash: receipt.transactionHash,
+          createdBlockNumber: receipt.blockNumber,
+        }),
+      });
+
+      if (!createResponse.ok) {
+        const error = await createResponse.json();
+        console.error("❌ Backend create failed:", error);
+        throw new Error(`Backend create failed: ${error.error}`);
+      }
+      
+      const createData = await createResponse.json();
+      console.log("✅ Backend create response:", createData);
+
+      const eventResponse = await fetch(`${this.apiBaseUrl}/api/sla/events`, {
+        method: "POST",
+        headers: this.getAuthHeaders(),
+        body: JSON.stringify({
+          slaAddress,
+          eventType: "SLA_CREATED",
+          client: clientAddress,
+          provider: params.provider,
+        }),
+      });
+
+      if (!eventResponse.ok) {
+        console.error("⚠️ Event logging failed but continuing");
+      } else {
+        console.log("✅ Event logged successfully");
+      }
+      
+      console.log("🎯 SLA creation complete!");
       return {
         transactionHash: receipt.transactionHash,
         slaAddress: slaAddress,
@@ -116,22 +447,46 @@ class ContractService {
   }
 
   /**
+   * Get signer address safely without triggering ENS resolution
+   */
+  async getSignerAddress() {
+    if (!this.signer) {
+      await this.initializeProvider();
+    }
+    
+    try {
+      // Direct call to getAddress() which should return a Promise<string>
+      const address = await this.signer.getAddress();
+      return address;
+    } catch (error) {
+      console.error("Error getting signer address:", error);
+      throw error;
+    }
+  }
+
+  /**
    * Accept an SLA offer as provider
    */
   async acceptSLA(slaAddress) {
     try {
       const contract = await this.getSLAContract(slaAddress);
+      console.log("📝 Accepting SLA at:", slaAddress);
+      
       const tx = await contract.acceptSLA();
+      console.log("⏳ Transaction sent:", tx.hash);
+      
       const receipt = await tx.wait();
+      console.log("✅ Transaction confirmed");
       
       // Record in backend
-      await fetch("http://localhost:3001/api/sla/events", {
+      const providerAddress = await this.getSignerAddress();
+      await fetch(`${this.apiBaseUrl}/api/sla/events`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: this.getAuthHeaders(),
         body: JSON.stringify({
           slaAddress,
           eventType: "PROVIDER_ACCEPTED",
-          provider: await this.signer.getAddress(),
+          provider: providerAddress,
           timestamp: new Date().toISOString(),
         }),
       });
@@ -149,17 +504,23 @@ class ContractService {
   async declineSLA(slaAddress) {
     try {
       const contract = await this.getSLAContract(slaAddress);
+      console.log("📝 Declining SLA at:", slaAddress);
+      
       const tx = await contract.declineSLA();
+      console.log("⏳ Transaction sent:", tx.hash);
+      
       const receipt = await tx.wait();
+      console.log("✅ Transaction confirmed");
 
       // Record in backend
-      await fetch("http://localhost:3001/api/sla/events", {
+      const providerAddress = await this.getSignerAddress();
+      await fetch(`${this.apiBaseUrl}/api/sla/events`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: this.getAuthHeaders(),
         body: JSON.stringify({
           slaAddress,
           eventType: "PROVIDER_DECLINED",
-          provider: await this.signer.getAddress(),
+          provider: providerAddress,
           timestamp: new Date().toISOString(),
         }),
       });
@@ -177,19 +538,25 @@ class ContractService {
   async depositClientFunds(slaAddress, amount) {
     try {
       const contract = await this.getSLAContract(slaAddress);
+      console.log("📝 Depositing client funds:", amount, "ETH for SLA:", slaAddress);
+      
       const tx = await contract.depositClientFunds({
         value: ethers.parseEther(amount.toString()),
       });
+      console.log("⏳ Transaction sent:", tx.hash);
+      
       const receipt = await tx.wait();
+      console.log("✅ Transaction confirmed");
 
       // Record in backend
-      await fetch("http://localhost:3001/api/sla/events", {
+      const clientAddress = await this.getSignerAddress();
+      await fetch(`${this.apiBaseUrl}/api/sla/events`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: this.getAuthHeaders(),
         body: JSON.stringify({
           slaAddress,
           eventType: "CLIENT_FUNDED",
-          client: await this.signer.getAddress(),
+          client: clientAddress,
           amount: amount.toString(),
           timestamp: new Date().toISOString(),
         }),
@@ -198,6 +565,43 @@ class ContractService {
       return receipt.transactionHash;
     } catch (error) {
       console.error("Failed to deposit client funds:", error);
+      throw error;
+    }
+  }
+
+  /**
+   * Deposit provider stake for an SLA
+   */
+  async depositProviderStake(slaAddress, amount) {
+    try {
+      const contract = await this.getSLAContract(slaAddress);
+      console.log("📝 Depositing provider stake:", amount, "ETH for SLA:", slaAddress);
+      
+      const tx = await contract.depositProviderStake({
+        value: ethers.parseEther(amount.toString()),
+      });
+      console.log("⏳ Transaction sent:", tx.hash);
+      
+      const receipt = await tx.wait();
+      console.log("✅ Transaction confirmed");
+
+      // Record in backend
+      const providerAddress = await this.getSignerAddress();
+      await fetch(`${this.apiBaseUrl}/api/sla/events`, {
+        method: "POST",
+        headers: this.getAuthHeaders(),
+        body: JSON.stringify({
+          slaAddress,
+          eventType: "PROVIDER_FUNDED",
+          provider: providerAddress,
+          amount: amount.toString(),
+          timestamp: new Date().toISOString(),
+        }),
+      });
+
+      return receipt.transactionHash;
+    } catch (error) {
+      console.error("Failed to deposit provider stake:", error);
       throw error;
     }
   }

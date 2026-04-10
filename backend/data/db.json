@@ -1,0 +1,252 @@
+{
+  "counters": {
+    "metrics": 2,
+    "events": 17,
+    "esp32": 0,
+    "training": 0,
+    "compliance": 0
+  },
+  "users": [],
+  "sla_records": [
+    {
+      "id": "sla-seed-1",
+      "sla_address": "0x0000000000000000000000000000000000000001",
+      "client_address": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+      "provider_address": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+      "metric_name": "uptime",
+      "metric_unit": "percentage",
+      "threshold": 95,
+      "duration": 2592000,
+      "payment_amount": 5,
+      "provider_stake": 2,
+      "status": "FUNDED",
+      "transaction_hash": null,
+      "created_block_number": 0,
+      "settlement_status": null,
+      "settled_at": null,
+      "created_at": "2026-04-10T00:00:00.000Z",
+      "updated_at": "2026-04-10T10:52:26.875Z"
+    },
+    {
+      "id": "sla-788ef581-d0ec-4358-b615-afdcbeb5b9d5",
+      "sla_address": "pending-1710d1b9",
+      "client_address": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+      "provider_address": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+      "metric_name": "dataTransfer",
+      "metric_unit": "percentage",
+      "threshold": 10,
+      "duration": 30,
+      "payment_amount": 100,
+      "provider_stake": 100,
+      "status": "FUNDED",
+      "transaction_hash": null,
+      "created_block_number": 0,
+      "settlement_status": null,
+      "settled_at": null,
+      "created_at": "2026-04-10T10:47:05.117Z",
+      "updated_at": "2026-04-10T10:54:07.749Z"
+    },
+    {
+      "id": "sla-c386664b-00f3-4c34-9016-1fafdf26a42f",
+      "sla_address": "pending-52e5e026",
+      "client_address": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+      "provider_address": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+      "metric_name": "throughput",
+      "metric_unit": "percentage",
+      "threshold": 90,
+      "duration": 30,
+      "payment_amount": 150,
+      "provider_stake": 150,
+      "status": "FUNDED",
+      "transaction_hash": null,
+      "created_block_number": 0,
+      "settlement_status": null,
+      "settled_at": null,
+      "created_at": "2026-04-10T11:04:04.970Z",
+      "updated_at": "2026-04-10T11:04:52.736Z"
+    }
+  ],
+  "metrics_data": [
+    {
+      "id": 1,
+      "sla_address": "0x0000000000000000000000000000000000000001",
+      "metric_value": 98,
+      "metric_timestamp": "2026-04-10T00:30:00.000Z",
+      "data_source": "seed",
+      "raw_data": {
+        "note": "seed metric"
+      },
+      "passes_threshold": true
+    },
+    {
+      "id": 2,
+      "sla_address": "0x0000000000000000000000000000000000000001",
+      "metric_value": 96,
+      "metric_timestamp": "2026-04-10T01:00:00.000Z",
+      "data_source": "seed",
+      "raw_data": {
+        "note": "seed metric"
+      },
+      "passes_threshold": true
+    }
+  ],
+  "compliance_summary": [],
+  "esp32_devices": [],
+  "sla_events": [
+    {
+      "id": 1,
+      "sla_address": "0x0000000000000000000000000000000000000001",
+      "event_type": "SLA_CREATED",
+      "event_description": "Seed SLA created",
+      "actor_address": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+      "metadata": {
+        "source": "seed"
+      },
+      "event_timestamp": "2026-04-10T00:00:00.000Z",
+      "created_at": "2026-04-10T00:00:00.000Z"
+    },
+    {
+      "id": 2,
+      "sla_address": "0x0000000000000000000000000000000000000001",
+      "event_type": "PROVIDER_NOTIFIED",
+      "event_description": "Provider notified for acceptance",
+      "actor_address": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+      "metadata": {
+        "source": "seed"
+      },
+      "event_timestamp": "2026-04-10T00:05:00.000Z",
+      "created_at": "2026-04-10T00:05:00.000Z"
+    },
+    {
+      "id": 3,
+      "sla_address": "0xa16E02E87b7454126E5E10d957A927A7F5B5d2be",
+      "event_type": "SLA_CREATED",
+      "event_description": "{}",
+      "actor_address": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+      "metadata": "{}",
+      "event_timestamp": "2026-04-10T10:47:05.123Z",
+      "created_at": "2026-04-10T10:47:05.123Z"
+    },
+    {
+      "id": 4,
+      "sla_address": "0x0000000000000000000000000000000000000001",
+      "event_type": "PROVIDER_ACCEPTED",
+      "event_description": "{}",
+      "actor_address": "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
+      "metadata": "{}",
+      "event_timestamp": "2026-04-10T10:52:26.874Z",
+      "created_at": "2026-04-10T10:52:26.874Z"
+    },
+    {
+      "id": 5,
+      "sla_address": "pending-1710d1b9",
+      "event_type": "PROVIDER_ACCEPTED",
+      "event_description": "{}",
+      "actor_address": "0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc",
+      "metadata": "{}",
+      "event_timestamp": "2026-04-10T10:54:07.749Z",
+      "created_at": "2026-04-10T10:54:07.749Z"
+    },
+    {
+      "id": 6,
+      "sla_address": "0xB7A5bd0345EF1Cc5E66bf61BdeC17D2461fBd968",
+      "event_type": "SLA_CREATED",
+      "event_description": "{}",
+      "actor_address": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+      "metadata": "{}",
+      "event_timestamp": "2026-04-10T10:54:50.694Z",
+      "created_at": "2026-04-10T10:54:50.695Z"
+    },
+    {
+      "id": 8,
+      "sla_address": "0xeEBe00Ac0756308ac4AaBfD76c05c4F3088B8883",
+      "event_type": "SLA_CREATED",
+      "event_description": "{}",
+      "actor_address": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+      "metadata": "{}",
+      "event_timestamp": "2026-04-10T11:04:04.976Z",
+      "created_at": "2026-04-10T11:04:04.976Z"
+    },
+    {
+      "id": 9,
+      "sla_address": "pending-52e5e026",
+      "event_type": "PROVIDER_ACCEPTED",
+      "event_description": "{}",
+      "actor_address": "0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc",
+      "metadata": "{}",
+      "event_timestamp": "2026-04-10T11:04:52.735Z",
+      "created_at": "2026-04-10T11:04:52.735Z"
+    },
+    {
+      "id": 10,
+      "sla_address": "0x10C6E9530F1C1AF873a391030a1D9E8ed0630D26",
+      "event_type": "SLA_CREATED",
+      "event_description": "{}",
+      "actor_address": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+      "metadata": "{}",
+      "event_timestamp": "2026-04-10T11:13:47.595Z",
+      "created_at": "2026-04-10T11:13:47.595Z"
+    },
+    {
+      "id": 12,
+      "sla_address": "0xa16E02E87b7454126E5E10d957A927A7F5B5d2be",
+      "event_type": "SLA_CREATED",
+      "event_description": "{}",
+      "actor_address": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+      "metadata": "{}",
+      "event_timestamp": "2026-04-10T11:19:59.841Z",
+      "created_at": "2026-04-10T11:19:59.841Z"
+    },
+    {
+      "id": 13,
+      "sla_address": "0xB7A5bd0345EF1Cc5E66bf61BdeC17D2461fBd968",
+      "event_type": "SLA_CREATED",
+      "event_description": "{}",
+      "actor_address": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+      "metadata": "{}",
+      "event_timestamp": "2026-04-10T11:20:30.039Z",
+      "created_at": "2026-04-10T11:20:30.039Z"
+    },
+    {
+      "id": 14,
+      "sla_address": "0xa16E02E87b7454126E5E10d957A927A7F5B5d2be",
+      "event_type": "SLA_CREATED",
+      "event_description": "{}",
+      "actor_address": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+      "metadata": "{}",
+      "event_timestamp": "2026-04-10T13:08:46.651Z",
+      "created_at": "2026-04-10T13:08:46.651Z"
+    },
+    {
+      "id": 15,
+      "sla_address": "0xB7A5bd0345EF1Cc5E66bf61BdeC17D2461fBd968",
+      "event_type": "SLA_CREATED",
+      "event_description": "{}",
+      "actor_address": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+      "metadata": "{}",
+      "event_timestamp": "2026-04-10T13:14:44.785Z",
+      "created_at": "2026-04-10T13:14:44.785Z"
+    },
+    {
+      "id": 16,
+      "sla_address": "0xB7A5bd0345EF1Cc5E66bf61BdeC17D2461fBd968",
+      "event_type": "PROVIDER_FUNDED",
+      "event_description": "{\"amount\":\"200\"}",
+      "actor_address": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+      "metadata": "{\"amount\":\"200\"}",
+      "event_timestamp": "2026-04-10T13:20:46.009Z",
+      "created_at": "2026-04-10T13:20:46.009Z"
+    },
+    {
+      "id": 17,
+      "sla_address": "0xB7A5bd0345EF1Cc5E66bf61BdeC17D2461fBd968",
+      "event_type": "PROVIDER_ACCEPTED",
+      "event_description": "{}",
+      "actor_address": "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
+      "metadata": "{}",
+      "event_timestamp": "2026-04-10T13:20:46.012Z",
+      "created_at": "2026-04-10T13:20:46.012Z"
+    }
+  ],
+  "ml_training_data": []
+}
