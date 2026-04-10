@@ -28,6 +28,15 @@ const statusColor = {
   BREACHED: "error",
   SUCCESS: "success",
   DECLINED: "warning",
+  RESOLVED: "warning",
+};
+
+const isOverStatus = (status) => {
+  return ["BREACHED", "SUCCESS", "DECLINED", "RESOLVED"].includes((status || "").toUpperCase());
+};
+
+const displayStatus = (status) => {
+  return isOverStatus(status) ? `OVER (${status})` : status;
 };
 
 export default function AdminContractController() {
@@ -180,6 +189,7 @@ export default function AdminContractController() {
       <Stack spacing={2}>
         {slas.map((sla) => {
           const pool = Number(sla.payment_amount || 0) + Number(sla.provider_stake || 0);
+          const isOver = isOverStatus(sla.status);
           return (
             <Card key={sla.id || sla.sla_address}>
               <CardContent>
@@ -204,7 +214,7 @@ export default function AdminContractController() {
 
                   <Grid item xs={12} md={4}>
                     <Stack direction="row" spacing={1} sx={{ mb: 1, flexWrap: "wrap" }}>
-                      <Chip label={sla.status} color={statusColor[sla.status] || "default"} />
+                      <Chip label={displayStatus(sla.status)} color={statusColor[sla.status] || "default"} />
                       <Chip label={`Duration: ${sla.duration}s`} variant="outlined" />
                     </Stack>
                     <Divider sx={{ my: 1 }} />
@@ -213,7 +223,7 @@ export default function AdminContractController() {
                         variant="contained"
                         color="error"
                         onClick={() => openDecisionDialog(sla, "BREACHED")}
-                        disabled={actionLoading || !sla.sla_address?.startsWith("0x")}
+                        disabled={actionLoading || !sla.sla_address?.startsWith("0x") || isOver}
                       >
                         Terminate: Breached
                       </Button>
@@ -221,11 +231,16 @@ export default function AdminContractController() {
                         variant="contained"
                         color="success"
                         onClick={() => openDecisionDialog(sla, "SUCCESS")}
-                        disabled={actionLoading || !sla.sla_address?.startsWith("0x")}
+                        disabled={actionLoading || !sla.sla_address?.startsWith("0x") || isOver}
                       >
                         Terminate: Successful
                       </Button>
                     </Stack>
+                    {isOver && (
+                      <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: "block" }}>
+                        This SLA is over and cannot be settled again.
+                      </Typography>
+                    )}
                   </Grid>
                 </Grid>
               </CardContent>

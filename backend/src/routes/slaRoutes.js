@@ -294,9 +294,11 @@ router.post("/events", authMiddleware, async (req, res) => {
     let newStatus = null;
     if (eventType === "PROVIDER_DECLINED") {
       newStatus = "DECLINED";
-    } else if (eventType === "PROVIDER_ACCEPTED") {
-      newStatus = "FUNDED";
-    } else if (eventType === "CLIENT_FUNDED" || eventType === "PROVIDER_FUNDED") {
+    } else if (
+      eventType === "PROVIDER_ACCEPTED" ||
+      eventType === "CLIENT_FUNDED" ||
+      eventType === "PROVIDER_FUNDED"
+    ) {
       const history = await db.getSLAEvents(slaAddress, 200);
       const hasClientFunding = history.some((evt) => evt.event_type === "CLIENT_FUNDED");
       const hasProviderFunding = history.some((evt) => evt.event_type === "PROVIDER_FUNDED");
@@ -530,6 +532,14 @@ router.post("/:slaId/admin-settle", authMiddleware, async (req, res) => {
       return res.status(404).json({ error: "SLA not found" });
     }
 
+    const terminalStatuses = new Set(["BREACHED", "SUCCESS", "RESOLVED", "DECLINED"]);
+    if (terminalStatuses.has((sla.status || "").toUpperCase())) {
+      return res.status(400).json({
+        error: "SLA is already over and cannot be settled again",
+        details: `Current status is ${sla.status}. Settlement is single-execution only.`,
+      });
+    }
+
     if (!ethers.isAddress(slaId)) {
       return res.status(400).json({ error: "SLA address is not on-chain yet; cannot settle" });
     }
@@ -563,6 +573,14 @@ router.post("/:slaId/admin-settle", authMiddleware, async (req, res) => {
       contractBalanceWei = onChainBalance.toString();
     } catch {
       contractBalanceWei = "0";
+    }
+
+    const onChainStatus = Number(await contract.status());
+    if ([3, 4, 6].includes(onChainStatus)) {
+      return res.status(400).json({
+        error: "SLA is already over on-chain and cannot be settled again",
+        details: `On-chain status is ${onChainStatus} (terminal).`,
+      });
     }
 
     // 1) Try standard condition-based settlement first

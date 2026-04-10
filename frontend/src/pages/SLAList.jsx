@@ -31,6 +31,15 @@ const statusColorMap = {
   SUCCESS: "success",
   DECLINED: "warning",
   DISPUTED: "warning",
+  RESOLVED: "warning",
+};
+
+const isOverStatus = (status) => {
+  return ["BREACHED", "SUCCESS", "DECLINED", "RESOLVED"].includes((status || "").toUpperCase());
+};
+
+const displayStatus = (status) => {
+  return isOverStatus(status) ? `OVER (${status})` : status;
 };
 
 export default function SLAList() {
@@ -224,15 +233,8 @@ export default function SLAList() {
         throw new Error(errorData.error || "Failed to accept SLA");
       }
 
-      // Update SLA status in UI - with safety check
-      setSlas((prevSlas) => {
-        if (!prevSlas || !Array.isArray(prevSlas)) {
-          return prevSlas;
-        }
-        return prevSlas.map((s) =>
-          s.id === sla.id ? { ...s, status: "FUNDED", sla_address: targetSlaAddress } : s
-        );
-      });
+      // Refresh from backend so status/actions always match source of truth
+      await loadSLAs();
 
       setError(null);
     } catch (err) {
@@ -347,7 +349,7 @@ export default function SLAList() {
                   subheader={`Threshold: ${sla.threshold} ${sla.metric_unit || ""}`}
                   action={
                     <Chip
-                      label={sla.status}
+                      label={displayStatus(sla.status)}
                       color={statusColorMap[sla.status] || "default"}
                       size="small"
                     />
@@ -413,7 +415,7 @@ export default function SLAList() {
                         Delete
                       </Button>
                     )}
-                    {isProviderForSla(sla) && sla.status === "CREATED" && (
+                    {isProviderForSla(sla) && ["CREATED", "FUNDED"].includes((sla.status || "").toUpperCase()) && (
                       <>
                         <Button
                           variant="contained"
