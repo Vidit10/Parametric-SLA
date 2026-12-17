@@ -1,417 +1,360 @@
-import React, { useState, useEffect } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
+  Alert,
   Box,
+  Button,
   Card,
   CardContent,
   CardHeader,
-  Button,
-  Alert,
-  CircularProgress,
-  Typography,
+  Container,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
   Grid,
   LinearProgress,
-  Chip,
   Table,
   TableBody,
   TableCell,
-  TableContainer,
   TableHead,
   TableRow,
-  Paper,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogContentText,
-  DialogActions,
+  Typography,
 } from "@mui/material";
 import { useParams, useNavigate } from "react-router-dom";
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import apiService from "../services/apiService";
+import useAuthStore from "../store/authStore";
+import { formatDuration } from "../utils/helpers";
+import PageHeader from "../components/PageHeader";
+import StatusChip from "../components/StatusChip";
+import LifecycleStepper from "../components/LifecycleStepper";
+import ErrorState from "../components/ErrorState";
+import { tokens } from "../theme";
 
 export default function SLASettlement() {
   const { slaId } = useParams();
   const navigate = useNavigate();
+  const { token } = useAuthStore();
   const [settlement, setSettlement] = useState(null);
+  const [outcome, setOutcome] = useState(null);
   const [loading, setLoading] = useState(true);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState(null);
-  const [breachInfo, setBreachInfo] = useState(null);
+  const [actionMessage, setActionMessage] = useState(null);
   const [decisionOpen, setDecisionOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [pendingDecision, setPendingDecision] = useState(null);
-  const [actionMessage, setActionMessage] = useState(null);
-  const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || "http://localhost:3001";
 
-  useEffect(() => {
-    fetchSettlement();
-  }, [slaId]);
+  const fetchSettlement = useCallback(async () => {
+    if (!token) {
+      setLoading(false);
+      return;
+    }
 
-  const fetchSettlement = async () => {
     try {
       setLoading(true);
-      const token = JSON.parse(localStorage.getItem("auth-storage"))?.state?.token;
-      const response = await fetch(`${apiBaseUrl}/api/sla/${slaId}/settlement`, {
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-      });
-
-      if (!response.ok) throw new Error("Failed to fetch settlement details");
-
-      const data = await response.json();
+      const data = await apiService.getSettlement(token, slaId);
       setSettlement(data.sla);
-      setBreachInfo(data.settlement);
+      setOutcome(data.settlement);
       setError(null);
     } catch (err) {
-      setError(err.message);
+      setError(err.message || "Failed to fetch settlement details");
     } finally {
       setLoading(false);
     }
-  };
+  }, [slaId, token]);
 
-  const handleCheckBreach = async () => {
+  useEffect(() => {
+    fetchSettlement();
+  }, [fetchSettlement]);
+
+  const runCheck = async (decision) => {
     try {
       setChecking(true);
-      const token = JSON.parse(localStorage.getItem("auth-storage"))?.state?.token;
-      const response = await fetch(`${apiBaseUrl}/api/sla/${slaId}/check-breach`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-      });
+      setError(null);
+      setActionMessage(null);
 
-      if (!response.ok) throw new Error("Failed to check breach");
-
-      const data = await response.json();
-      if (data.breached) {
-        setActionMessage("⚠️ SLA BREACHED! Funds transferred to client as per contract rules.");
+      if (decision === "BREACHED") {
+        const data = await apiService.checkBreach(token, slaId);
+        setActionMessage(
+          data.breached
+            ? "SLA breached. The escrow has been paid to the client."
+            : "The SLA has not breached yet. No payout was executed.",
+        );
       } else {
-        setActionMessage("ℹ️ SLA not breached yet. No payout transfer executed.");
+        const data = await apiService.checkDeadline(token, slaId);
+        setActionMessage(
+          data.success
+            ? "SLA successful. The escrow has been paid to the provider."
+            : data.message || "The SLA is not eligible for success settlement yet.",
+        );
       }
+
       await fetchSettlement();
     } catch (err) {
-      setError(err.message);
+      setError(err.message || "Settlement check failed");
     } finally {
       setChecking(false);
     }
-  };
-
-  const handleCheckDeadline = async () => {
-    try {
-      setChecking(true);
-      const token = JSON.parse(localStorage.getItem("auth-storage"))?.state?.token;
-      const response = await fetch(`${apiBaseUrl}/api/sla/${slaId}/check-deadline`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-      });
-
-      if (!response.ok) throw new Error("Failed to check deadline");
-
-      const data = await response.json();
-      if (data.success) {
-        setActionMessage("✅ SLA SUCCESSFUL! Funds transferred to provider as per contract rules.");
-      } else {
-        setActionMessage(data.message || "ℹ️ SLA not eligible for success settlement yet.");
-      }
-      await fetchSettlement();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setChecking(false);
-    }
-  };
-
-  const handleOpenDecision = () => {
-    setDecisionOpen(true);
-  };
-
-  const handleSelectDecision = (decision) => {
-    setPendingDecision(decision);
-    setDecisionOpen(false);
-    setConfirmOpen(true);
   };
 
   const handleConfirmDecision = async () => {
     setConfirmOpen(false);
-    if (pendingDecision === "BREACHED") {
-      await handleCheckBreach();
-      return;
-    }
-    await handleCheckDeadline();
+    await runCheck(pendingDecision);
   };
 
   if (loading) {
     return (
-      <Box sx={{ display: "flex", justifyContent: "center", alignItems: "center", minHeight: "80vh" }}>
-        <CircularProgress />
-      </Box>
+      <Container maxWidth="md" sx={{ py: 4 }}>
+        <Typography variant="body2" color="text.secondary">
+          Loading settlement details...
+        </Typography>
+      </Container>
     );
   }
 
   if (!settlement) {
     return (
-      <Box sx={{ maxWidth: 800, mx: "auto", pt: 4 }}>
-        <Alert severity="error">SLA not found</Alert>
+      <Container maxWidth="md" sx={{ py: 4 }}>
+        <ErrorState title="SLA not found" message={error} onRetry={fetchSettlement} />
         <Button onClick={() => navigate("/sla-list")} sx={{ mt: 2 }}>
-          Back to SLAs
+          Back to my SLAs
         </Button>
-      </Box>
+      </Container>
     );
   }
 
-  const getOutcomeColor = (outcome) => {
-    switch (outcome) {
-      case "SUCCESS":
-        return "success";
-      case "BREACHED":
-        return "error";
-      case "PENDING":
-        return "warning";
-      default:
-        return "default";
-    }
-  };
+  const totalPool = Number(settlement.clientPayment) + Number(settlement.providerStake);
 
   return (
-    <Box sx={{ maxWidth: 1000, mx: "auto", pt: 4, pb: 6, px: 2 }}>
-      <Card sx={{ mb: 3 }}>
-        <CardHeader
-          title="SLA Settlement Overview"
-          subheader={`Contract: ${slaId.slice(0, 10)}...${slaId.slice(-8)}`}
-        />
-        <CardContent>
-          {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
-          {actionMessage && <Alert severity="info" sx={{ mb: 2 }}>{actionMessage}</Alert>}
+    <Container maxWidth="md" sx={{ py: { xs: 3, md: 4 }, px: { xs: 2, sm: 3 } }}>
+      <Button size="small" startIcon={<ArrowBackIcon />} onClick={() => navigate("/sla-list")} sx={{ mb: 1.5, px: 0 }}>
+        Back to my SLAs
+      </Button>
 
-          <Grid container spacing={3} sx={{ mb: 3 }}>
+      <PageHeader
+        title="Settlement"
+        description="How the escrow is paid out once the SLA succeeds, is breached or is resolved by the arbitrator."
+        actions={<StatusChip status={settlement.status} size="medium" />}
+      />
+
+      {error && <ErrorState message={error} onRetry={fetchSettlement} />}
+      {actionMessage && (
+        <Alert severity="info" sx={{ mb: 2 }} onClose={() => setActionMessage(null)}>
+          {actionMessage}
+        </Alert>
+      )}
+
+      <Card sx={{ mb: 3 }}>
+        <CardContent>
+          <LifecycleStepper status={settlement.status} />
+        </CardContent>
+      </Card>
+
+      <Card sx={{ mb: 3 }}>
+        <CardHeader title="Overview" subheader={`Contract ${slaId.slice(0, 10)}...${slaId.slice(-8)}`} />
+        <CardContent>
+          <Grid container spacing={2.5}>
             <Grid item xs={12} sm={6}>
-              <Typography variant="subtitle2" color="textSecondary">
+              <Typography variant="caption" color="text.secondary">
                 Client
               </Typography>
-              <Typography variant="body2" sx={{ fontFamily: "monospace" }}>
-                {settlement.client.slice(0, 10)}...{settlement.client.slice(-8)}
+              <Typography variant="body2" className="mono" sx={{ wordBreak: "break-all" }}>
+                {settlement.client}
               </Typography>
             </Grid>
             <Grid item xs={12} sm={6}>
-              <Typography variant="subtitle2" color="textSecondary">
+              <Typography variant="caption" color="text.secondary">
                 Provider
               </Typography>
-              <Typography variant="body2" sx={{ fontFamily: "monospace" }}>
-                {settlement.provider.slice(0, 10)}...{settlement.provider.slice(-8)}
+              <Typography variant="body2" className="mono" sx={{ wordBreak: "break-all" }}>
+                {settlement.provider}
               </Typography>
             </Grid>
             <Grid item xs={12} sm={6}>
-              <Typography variant="subtitle2" color="textSecondary">
-                Status
-              </Typography>
-              <Chip
-                label={settlement.status}
-                color={getOutcomeColor(settlement.status)}
-                variant="outlined"
-              />
-            </Grid>
-            <Grid item xs={12} sm={6}>
-              <Typography variant="subtitle2" color="textSecondary">
+              <Typography variant="caption" color="text.secondary">
                 Compliance
               </Typography>
-              <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+              <Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: 0.5 }}>
                 <LinearProgress
                   variant="determinate"
                   value={settlement.compliance}
                   sx={{ flex: 1 }}
-                  color={settlement.compliance >= 95 ? "success" : "error"}
+                  color={settlement.compliance >= 95 ? "success" : "warning"}
                 />
-                <Typography variant="body2">{settlement.compliance}%</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                  {settlement.compliance}%
+                </Typography>
               </Box>
+            </Grid>
+            <Grid item xs={12} sm={6}>
+              <Typography variant="caption" color="text.secondary">
+                Period
+              </Typography>
+              <Typography variant="body2">
+                {formatDuration(settlement.elapsedSeconds)} elapsed of {formatDuration(settlement.duration)}
+              </Typography>
+              <LinearProgress
+                variant="determinate"
+                value={settlement.percentComplete}
+                sx={{ mt: 0.75 }}
+              />
+            </Grid>
+            <Grid item xs={12}>
+              <Typography variant="body2" color="text.secondary">
+                {settlement.metricsSubmitted} readings recorded
+              </Typography>
+            </Grid>
+          </Grid>
+        </CardContent>
+      </Card>
+
+      <Card sx={{ mb: 3 }}>
+        <CardHeader title="Escrow" />
+        <CardContent>
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell>Component</TableCell>
+                <TableCell align="right">Amount (ETH)</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              <TableRow>
+                <TableCell>Client payment</TableCell>
+                <TableCell align="right">{settlement.clientPayment}</TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell>Provider stake</TableCell>
+                <TableCell align="right">{settlement.providerStake}</TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell sx={{ fontWeight: 700 }}>Total pool</TableCell>
+                <TableCell align="right" sx={{ fontWeight: 700 }}>
+                  {totalPool} ETH
+                </TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+
+      <Card sx={{ mb: 3 }}>
+        <CardHeader title="Outcome" subheader={outcome?.outcome || "PENDING"} />
+        <CardContent>
+          {outcome?.outcome === "SUCCESS" && (
+            <Alert severity="success" sx={{ mb: 2 }}>
+              The provider met the terms. The full escrow is paid to the provider.
+            </Alert>
+          )}
+          {outcome?.outcome === "BREACHED" && (
+            <Alert severity="error" sx={{ mb: 2 }}>
+              The provider breached the SLA. The full escrow is paid to the client.
+            </Alert>
+          )}
+          {outcome?.outcome === "PENDING" && (
+            <Alert severity="warning" sx={{ mb: 2 }}>
+              Settlement is pending. It happens automatically after three consecutive failing readings or
+              when the period ends.
+            </Alert>
+          )}
+
+          <Box
+            sx={{
+              p: 2,
+              borderRadius: 2,
+              backgroundColor: tokens.color.surfaceMuted,
+              border: `1px solid ${tokens.color.border}`,
+              mb: 2,
+            }}
+          >
+            <Typography variant="caption" color="text.secondary">
+              Reason
+            </Typography>
+            <Typography variant="body2">{outcome?.reason || "Not settled yet"}</Typography>
+          </Box>
+
+          <Grid container spacing={2} sx={{ mb: 3 }}>
+            <Grid item xs={6}>
+              <Typography variant="caption" color="text.secondary">
+                Client receives
+              </Typography>
+              <Typography variant="h6">{outcome?.clientReceives || 0} ETH</Typography>
+            </Grid>
+            <Grid item xs={6}>
+              <Typography variant="caption" color="text.secondary">
+                Provider receives
+              </Typography>
+              <Typography variant="h6">{outcome?.providerReceives || 0} ETH</Typography>
             </Grid>
           </Grid>
 
-          <Box sx={{ mb: 3 }}>
-            <Typography variant="subtitle2" color="textSecondary" sx={{ mb: 1 }}>
-              Progress
-            </Typography>
-            <LinearProgress
-              variant="determinate"
-              value={settlement.percentComplete}
-              sx={{ mb: 1 }}
-            />
-            <Typography variant="caption" color="textSecondary">
-              {settlement.elapsedSeconds} / {settlement.duration} seconds ({settlement.percentComplete}%)
-            </Typography>
-          </Box>
-
-          <Box sx={{ mb: 3 }}>
-            <Typography variant="subtitle2" color="textSecondary" sx={{ mb: 1 }}>
-              Metrics
-            </Typography>
-            <Typography variant="body2">
-              📊 {settlement.metricsSubmitted} metrics submitted
-            </Typography>
-          </Box>
-        </CardContent>
-      </Card>
-
-      <Card sx={{ mb: 3 }}>
-        <CardHeader title="Financial Terms" />
-        <CardContent>
-          <TableContainer>
-            <Table size="small">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Component</TableCell>
-                  <TableCell align="right">Amount (ETH)</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                <TableRow>
-                  <TableCell>Client Payment</TableCell>
-                  <TableCell align="right">{settlement.clientPayment}</TableCell>
-                </TableRow>
-                <TableRow>
-                  <TableCell>Provider Stake</TableCell>
-                  <TableCell align="right">{settlement.providerStake}</TableCell>
-                </TableRow>
-                <TableRow sx={{ backgroundColor: "rgba(25, 118, 210, 0.08)" }}>
-                  <TableCell sx={{ fontWeight: "bold" }}>Total Pool</TableCell>
-                  <TableCell align="right" sx={{ fontWeight: "bold" }}>
-                    {Number(settlement.clientPayment) + Number(settlement.providerStake)} ETH
-                  </TableCell>
-                </TableRow>
-              </TableBody>
-            </Table>
-          </TableContainer>
-        </CardContent>
-      </Card>
-
-      <Card sx={{ mb: 3 }}>
-        <CardHeader
-          title="Settlement Outcome"
-          subheader={`${breachInfo?.outcome || "PENDING"}`}
-        />
-        <CardContent>
-          {breachInfo?.outcome === "SUCCESS" && (
-            <Alert severity="success" sx={{ mb: 2 }}>
-              ✅ SLA SUCCESSFUL: Provider met all requirements and earned full compensation.
-            </Alert>
-          )}
-
-          {breachInfo?.outcome === "BREACHED" && (
-            <Alert severity="error" sx={{ mb: 2 }}>
-              ⚠️ SLA BREACHED: Provider failed to meet threshold. Stake forfeited to client.
-            </Alert>
-          )}
-
-          {breachInfo?.outcome === "PENDING" && (
-            <Alert severity="warning" sx={{ mb: 2 }}>
-              ⏳ SETTLEMENT PENDING: Waiting for SLA period to end or breach to occur.
-            </Alert>
-          )}
-
-          <Box sx={{ mb: 2, p: 2, backgroundColor: "rgba(0,0,0,0.02)", borderRadius: 1 }}>
-            <Typography variant="subtitle2" sx={{ mb: 1 }}>
-              Reason
-            </Typography>
-            <Typography variant="body2">{breachInfo?.reason}</Typography>
-          </Box>
-
-          <Box sx={{ mb: 3 }}>
-            <Typography variant="subtitle2" sx={{ mb: 1 }}>
-              Payouts
-            </Typography>
-            <Table size="small">
-              <TableBody>
-                <TableRow>
-                  <TableCell>Client receives</TableCell>
-                  <TableCell align="right" sx={{ color: "green", fontWeight: "bold" }}>
-                    +{breachInfo?.clientReceives || 0} ETH
-                  </TableCell>
-                </TableRow>
-                <TableRow>
-                  <TableCell>Provider receives</TableCell>
-                  <TableCell align="right" sx={{ color: "green", fontWeight: "bold" }}>
-                    +{breachInfo?.providerReceives || 0} ETH
-                  </TableCell>
-                </TableRow>
-              </TableBody>
-            </Table>
-          </Box>
-
-          <Box sx={{ display: "flex", gap: 2, flexWrap: "wrap" }}>
+          <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
             <Button
               variant="contained"
-              color="primary"
-              onClick={handleOpenDecision}
+              onClick={() => setDecisionOpen(true)}
               disabled={checking || settlement.status !== "ACTIVE"}
             >
-              {checking ? "Processing..." : "Decide Settlement Outcome"}
+              {checking ? "Processing..." : "Evaluate settlement"}
             </Button>
             <Button variant="outlined" onClick={fetchSettlement} disabled={checking}>
-              Refresh Status
-            </Button>
-            <Button variant="outlined" onClick={() => navigate("/sla-list")}>
-              Back to SLAs
+              Refresh
             </Button>
           </Box>
         </CardContent>
       </Card>
 
-      {/* Explanation Card */}
-      <Card sx={{ backgroundColor: "rgba(33, 150, 243, 0.05)" }}>
-        <CardHeader title="How Settlement Works" />
+      <Card>
+        <CardHeader title="How settlement works" />
         <CardContent>
-          <Typography variant="subtitle2" sx={{ mb: 1 }}>
-            📋 Stake Mechanism:
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+            <strong>Escrow:</strong> the client payment and the provider stake are held by the SLA contract.
           </Typography>
-          <Typography variant="body2" sx={{ mb: 2, ml: 2 }}>
-            When you accept: {settlement.providerStake} ETH is deducted from your wallet and locked in the contract.
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+            <strong>Success:</strong> if the period ends without three consecutive failing readings, the
+            provider receives the full pool.
           </Typography>
-
-          <Typography variant="subtitle2" sx={{ mb: 1 }}>
-            ✅ On Success (SLA period ends without 3 consecutive breaches):
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+            <strong>Breach:</strong> three consecutive readings below the threshold settle the SLA in favour
+            of the client.
           </Typography>
-          <Typography variant="body2" sx={{ mb: 2, ml: 2 }}>
-            Provider receives: {Number(settlement.clientPayment) + Number(settlement.providerStake)} ETH
-            <br />
-            (Client payment + provider stake returned + earned)
-          </Typography>
-
-          <Typography variant="subtitle2" sx={{ mb: 1 }}>
-            ❌ On Breach (3+ consecutive metric failures):
-          </Typography>
-          <Typography variant="body2" sx={{ mb: 2, ml: 2 }}>
-            Client receives: {Number(settlement.clientPayment) + Number(settlement.providerStake)} ETH
-            <br />
-            Provider receives: 0 ETH (stake forfeited as penalty)
-          </Typography>
-
-          <Typography variant="subtitle2" sx={{ mb: 1 }}>
-            🔄 Flow:
-          </Typography>
-          <Typography variant="body2" component="div" sx={{ ml: 2 }}>
-            1. Client creates SLA with payment amount<br/>
-            2. Provider accepts → {settlement.providerStake} ETH locked as stake<br/>
-            3. Oracle submits metrics periodically<br/>
-            4. If 3+ breaches: automatic settlement to client<br/>
-            5. If period ends without breach: provider gets everything<br/>
+          <Typography variant="body2" color="text.secondary">
+            <strong>Dispute:</strong> either party can open a dispute while the SLA is active; the arbitrator
+            resolves it on-chain.
           </Typography>
         </CardContent>
       </Card>
 
       <Dialog open={decisionOpen} onClose={() => setDecisionOpen(false)}>
-        <DialogTitle>Select Settlement Outcome</DialogTitle>
+        <DialogTitle>Evaluate settlement</DialogTitle>
         <DialogContent>
           <DialogContentText sx={{ mb: 2 }}>
-            Choose the outcome you want to evaluate and execute on-chain.
+            Choose the outcome to evaluate on-chain. The contract only executes a payout when its
+            conditions are met.
           </DialogContentText>
-          <Box sx={{ display: "flex", gap: 2, flexWrap: "wrap" }}>
-            <Button variant="contained" color="error" onClick={() => handleSelectDecision("BREACHED")}>
-              Mark as Breached
+          <Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap" }}>
+            <Button
+              variant="contained"
+              color="error"
+              onClick={() => {
+                setPendingDecision("BREACHED");
+                setDecisionOpen(false);
+                setConfirmOpen(true);
+              }}
+            >
+              Mark as breached
             </Button>
-            <Button variant="contained" color="success" onClick={() => handleSelectDecision("SUCCESS")}>
-              Mark as Successful
+            <Button
+              variant="contained"
+              color="success"
+              onClick={() => {
+                setPendingDecision("SUCCESS");
+                setDecisionOpen(false);
+                setConfirmOpen(true);
+              }}
+            >
+              Mark as successful
             </Button>
           </Box>
         </DialogContent>
@@ -421,19 +364,24 @@ export default function SLASettlement() {
       </Dialog>
 
       <Dialog open={confirmOpen} onClose={() => setConfirmOpen(false)}>
-        <DialogTitle>Confirm Settlement</DialogTitle>
+        <DialogTitle>Confirm settlement</DialogTitle>
         <DialogContent>
           <DialogContentText>
-            Are you sure you want to settle this SLA as {pendingDecision === "BREACHED" ? "BREACHED" : "SUCCESSFUL"}? This triggers contract execution and transfers funds according to SLA rules.
+            Settle this SLA as {pendingDecision === "BREACHED" ? "breached" : "successful"}? This triggers
+            on-chain settlement and transfers the escrow according to the SLA rules.
           </DialogContentText>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setConfirmOpen(false)}>No</Button>
-          <Button onClick={handleConfirmDecision} variant="contained" color={pendingDecision === "BREACHED" ? "error" : "success"}>
-            Yes, Execute
+          <Button onClick={() => setConfirmOpen(false)}>Cancel</Button>
+          <Button
+            onClick={handleConfirmDecision}
+            variant="contained"
+            color={pendingDecision === "BREACHED" ? "error" : "success"}
+          >
+            Execute settlement
           </Button>
         </DialogActions>
       </Dialog>
-    </Box>
+    </Container>
   );
 }

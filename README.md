@@ -1,545 +1,315 @@
 # Parametric SLA DApp
 
-> **Blockchain-based Service Level Agreements with Smart Contracts, Real-time Monitoring, and Automated Settlement**
+A full-stack decentralized application for managing parametric Service Level Agreements (SLAs) on-chain.
+SLA terms are encoded in Solidity smart contracts, an oracle service submits metric readings, and escrow
+funds are settled automatically when the SLA succeeds or is breached.
 
-A full-stack decentralized application (DApp) for managing parametric SLAs on the blockchain. Combines smart contracts, React frontend, Node.js oracle backend, and IoT integration for trustless SLA enforcement.
+![Client dashboard](docs/screenshots/client-dashboard.png)
 
----
+## Screenshots
 
-## 🎯 What This Does
+| | |
+| --- | --- |
+| ![Sign in](docs/screenshots/login.png) | ![Create SLA review](docs/screenshots/create-sla-review.png) |
+| Sign in with a wallet | Review an SLA before deploying |
+| ![My SLAs](docs/screenshots/sla-list.png) | ![SLA metrics](docs/screenshots/sla-metrics.png) |
+| Filter SLAs by state | Follow readings in real time |
+| ![Provider dashboard](docs/screenshots/provider-dashboard.png) | ![Settlement](docs/screenshots/sla-settlement.png) |
+| Provider offers and active stakes | Settlement overview |
+| ![Admin overview](docs/screenshots/admin-dashboard.png) | ![Admin contracts](docs/screenshots/admin-contracts.png) |
+| Admin overview | Contract controller |
+| ![Mobile dashboard](docs/screenshots/mobile-dashboard.png) | ![Diagnostics](docs/screenshots/diagnostics.png) |
+| Mobile layout | System diagnostics |
 
-This system automates SLA management by:
+Screenshots are generated from the production build with a mocked wallet and API:
 
-1. **Smart Contract Enforcement** - SLA terms encoded as Solidity smart contracts
-2. **Real-time Metrics** - Oracle collects data from APIs, IoT devices (ESP32), or sensors
-3. **Automatic Breach Detection** - Contracts compare metrics against thresholds
-4. **Instant Settlement** - Funds distributed automatically on breach/success
-5. **Complete Transparency** - All transactions and metrics visible on-chain
-6. **Real-time UI Updates** - WebSocket broadcasts changes to connected clients
-
----
-
-## 🏗️ Architecture Overview
-
-```
-┌─────────────────────────────────────────────┐
-│         React Frontend (Port 3000)          │
-│  • MetaMask wallet authentication           │
-│  • Create SLAs, Accept/Decline              │
-│  • Real-time metrics & status               │
-│  • SLA history & event logs                 │
-└──────────────┬──────────────────────────────┘
-               │ (Bearer JWT Token)
-┌──────────────┴──────────────────────────────┐
-│      Express Backend (Port 3001)            │
-│  • REST API for metrics & SLAs              │
-│  • Wallet signature verification            │
-│  • JSON file database (backend/data/)      │
-│  • Role inference from SLA participation   │
-│  • WebSocket server for real-time          │
-└──────────────┬──────────────────────────────┘
-               │
-┌──────────────┴──────────────────────────────┐
-│   Ethereum Blockchain (Hardhat Local)      │
-│  • SLAContract - manages individual SLAs   │
-│  • SLAFactory - creates new contracts      │
-│  • Events trigger Oracle actions           │
-└─────────────────────────────────────────────┘
-               │
-┌──────────────┴──────────────────────────────┐
-│         External Data Sources               │
-│  • APIs (uptime, latency, etc)             │
-│  • ESP32 sensors (temperature, etc)        │
-│  • Any HTTP endpoint                       │
-└─────────────────────────────────────────────┘
+```bash
+npm run build
+npm run screenshots
 ```
 
-### Database
+The capture script lives in `scripts/screenshots.mjs` and uses the locally installed Google Chrome
+(set `CHROME_PATH` to override the executable path).
 
-- **Development**: JSON file-backed persistence (`backend/data/db.json`)
-- **Production**: PostgreSQL support (configurable via environment)
-- **Features**: Full CRUD operations, atomic writes, auto-increment IDs
+## Overview
 
-### Authentication
+The system automates the SLA lifecycle:
 
-- **Wallet Login**: MetaMask signature verification via `ethers.verifyMessage()`
-- **JWT Tokens**: Stateless authentication with Bearer tokens
-- **Role Inference**: Automatically determined from blockchain SLA participation
-  - **customer** - wallet is SLA client
-  - **company** - wallet is SLA provider  
-  - **company-customer** - wallet is both client and provider
-  - **administrator** - wallet in `ADMIN_ADDRESSES` environment list
+1. **Agreement creation** - a client deploys an SLA contract through the `SLAFactory` and deposits the
+   service payment into escrow.
+2. **Provider acceptance** - the provider accepts the offer and deposits a stake into the same escrow.
+3. **Monitoring** - once both parties are funded the SLA becomes `ACTIVE`; the oracle submits metric
+   readings to the contract.
+4. **Automatic settlement** - three consecutive readings below the threshold settle the SLA in favour of
+   the client; if the SLA period elapses without a breach, the provider receives the full escrow.
+5. **Dispute resolution** - either party can open a dispute while the SLA is active; the arbitrator
+   (the factory owner / oracle signer) resolves it on-chain.
+6. **Transparency** - every state change emits events; the backend indexes them and pushes updates to the
+   UI over WebSocket.
 
----
+## Architecture
 
-## 📦 Project Structure
+```
++---------------------------------------------+
+|  React frontend (Vite, MUI, ethers.js)      |
+|  - Wallet login (signature + JWT)           |
+|  - Create / accept / decline SLAs           |
+|  - Metrics, settlement and admin views      |
++----------------------+----------------------+
+                       | REST + WebSocket (JWT)
++----------------------+----------------------+
+|  Node.js backend (Express + ws)             |
+|  - REST API and WebSocket server            |
+|  - Oracle loop (metric submission, deadline)|
+|  - JSON file persistence (backend/data)     |
++----------------------+----------------------+
+                       | JSON-RPC (oracle signer)
++----------------------+----------------------+
+|  Smart contracts (Solidity 0.8.20, Hardhat) |
+|  - SLAFactory: deploys and indexes SLAs     |
+|  - SLAContract: escrow, metrics, settlement |
++---------------------------------------------+
+```
+
+### SLA state machine
+
+```
+CREATED --(client funds)--> FUNDED --(provider funds)--> ACTIVE
+ACTIVE  --(3 consecutive breaches)--> BREACHED  (escrow to client)
+ACTIVE  --(period elapsed)----------> SUCCESS   (escrow to provider)
+ACTIVE  --(party opens dispute)-----> DISPUTED --(arbitrator)--> RESOLVED
+CREATED/FUNDED --(provider declines)--> DECLINED (client refunded)
+```
+
+### Settlement rules
+
+- A metric reading **passes** when it is greater than or equal to the SLA threshold.
+- `BREACH_THRESHOLD = 3` consecutive failing readings settle the SLA in favour of the client.
+- Payouts always come from the SLA contract escrow; there is no external wallet payout path.
+- Settlement is single-execution: once `settled` is true no further payout can occur.
+- Only the arbitrator (the factory owner, i.e. the oracle signer) can submit metrics, resolve disputes
+  or use the admin settlement override. `checkBreach` and `checkDeadline` are permissionless triggers
+  that only succeed when their on-chain conditions are met.
+
+## Repository layout
 
 ```
 Parametric-SLA/
-├── frontend/                 # React DApp UI
-│   ├── src/pages/           # Main pages (Login, Dashboard, CreateSLA)
-│   ├── src/components/      # Reusable components
-│   ├── src/services/        # Ethers.js integration
-│   ├── src/hooks/           # WebSocket hook
-│   └── src/store/           # Zustand state management
-│
-├── backend/                  # Node.js Oracle service
-│   ├── src/routes/          # API endpoints
-│   ├── src/middleware/      # Auth, error handling
-│   ├── src/websocket.js     # Real-time updates
-│   ├── src/oracle.js        # Metric collection logic
-│   └── config/              # Configuration
-│
-├── contracts/               # Smart contracts
-│   ├── contracts/           # Solidity contracts
-│   │   ├── SLAContract.sol     # Main SLA logic
-│   │   └── SLAFactory.sol      # Factory pattern
-│   ├── scripts/deploy.js    # Deployment script
-│   └── test/               # Contract tests
-│
-├── submissionResources/    # Submission materials (LaTeX, diagrams)
-└── package.json           # Root workspace config
+├── contracts/                 Hardhat project (Solidity contracts, tests, deploy scripts)
+│   ├── contracts/             SLAContract.sol, SLAFactory.sol
+│   ├── scripts/               deploy.js, exportAbi.js
+│   └── test/                  Contract test suite
+├── backend/                   Express API, WebSocket server and oracle
+│   ├── config/                Environment-driven configuration
+│   ├── src/                   Server, oracle, blockchain helpers, routes, middleware
+│   ├── test/                  Node test runner suites
+│   └── data/db.json           JSON file database
+├── frontend/                  React + Vite single-page application
+│   └── src/                   Pages, components, services, hooks, store, ABIs, theme
+├── docs/screenshots/          Product screenshots used in this README
+├── scripts/screenshots.mjs    Screenshot capture script (Playwright + local Chrome)
+├── PRODUCT.md                 Product context and principles
+├── DESIGN.md                  Design system (tokens, components, rules)
+├── QUICKSTART.md              Step-by-step local setup guide
+└── package.json               Root scripts
 ```
 
----
+## Design system
 
-## 🚀 Getting Started
+The interface is documented in `DESIGN.md` (tokens, typography, components and rules) and
+`PRODUCT.md` (users, purpose and principles). Key points:
 
-### First Time Setup?
+- Light neutral canvas, white bordered cards, one indigo accent for primary actions and active state.
+- IBM Plex Sans for the interface and IBM Plex Mono for addresses, hashes and machine data.
+- Persistent sidebar on desktop and a temporary drawer on mobile.
+- Status pills always pair a dot with a text label; color never carries meaning alone.
+- Skeletons for loading, teaching empty states, actionable errors, and a first-run checklist on the
+  client dashboard.
+- A "How it works" dialog explains escrow, oracle readings, breach and settlement in plain language.
 
-See **QUICKSTART.md** for complete step-by-step setup from scratch.
+## Prerequisites
 
-### Quick Start (If Already Setup)
+- Node.js 18 or newer (Node 20+ recommended)
+- npm 9 or newer
+- Git
+- MetaMask browser extension
+- A local chain (Ganache Desktop or `npx hardhat node`) or a testnet RPC endpoint
+
+## Quick start (local)
 
 ```bash
-# 1) Start Ganache Desktop manually (outside this repo)
-#    RPC: http://127.0.0.1:7545
-#    Chain ID: 1337 (or what Ganache shows)
+# 1. Install dependencies for all packages
+npm run setup
 
-# 2) Deploy contracts to Ganache via Hardhat
-cd contracts
-npm run deploy:ganache
+# 2. Start a local chain (choose one)
+#    a) Ganache Desktop on http://127.0.0.1:7545 (chain id 1337), or
+#    b) Hardhat node: npm run dev:contracts (http://127.0.0.1:8545, chain id 31337)
 
-# 3) Start Backend
+# 3. Configure and deploy contracts
+cp contracts/.env.example contracts/.env
+#    For Ganache Desktop set GANACHE_PRIVATE_KEY to an account key from Ganache.
+npm run deploy:ganache        # or: npm --prefix contracts run deploy:localhost
+
+# 4. Configure backend and frontend with the deployed address
+cp backend/.env.example backend/.env
+cp frontend/.env.example frontend/.env
+#    backend/.env  -> SLA_FACTORY_ADDRESS=<factory address>, RPC_URL, CHAIN_ID, ORACLE_PRIVATE_KEY
+#    frontend/.env -> VITE_CONTRACT_ADDRESS=<factory address>, VITE_CHAIN_ID, VITE_RPC_URL
+
+# 5. Start the backend (API + WebSocket + oracle) and the frontend
 npm run dev:backend
-
-# 4) Start Frontend
 npm run dev:frontend
-
-# Then open http://localhost:3000
 ```
 
----
-
-## 💰 Escrow & Settlement (Final Behavior)
-
-- **Source of payout:** Settlement payouts are executed from the SLA contract escrow, not from admin/deployer wallet balance.
-- **Client funding:** When a client creates an SLA, client payment is immediately deposited into the SLA contract escrow.
-- **Provider funding:** Provider stake is deposited when provider accepts/funds the SLA.
-- **Admin settlement:** Admin endpoints trigger on-chain settlement logic only (`checkBreach`, `checkDeadline`, `adminSettle`, or dispute resolution where valid).
-- **No external wallet fallback:** There is no direct signer-funded payout fallback in final submission behavior.
-
-If settlement fails, it means contract preconditions were not met or signer/arbitrator setup is incorrect.
-
----
-
-## ⚠️ Troubleshooting: Contract Not Found Error
-
-If you see **"SLA address could not be extracted from transaction logs"** when creating an SLA:
-
-### Root Cause
-The contract address in `frontend/.env` is from a previous Ganache workspace/session. If chain state changed, old addresses are invalid.
-
-### Quick Fix (2 Minutes)
-
-**Step 1:** Ensure Ganache Desktop is running, then redeploy contracts
-```bash
-# In terminal:
-cd contracts
-npm run deploy:ganache
-```
-
-**Step 2:** Copy the new contract address from deployment output, then:
-```bash
-# Edit frontend/.env
-# Update this line with the new address from Step 1:
-VITE_CONTRACT_ADDRESS=0x...
-```
-
-**Step 3:** Reload browser
-- Press **F5** or **Ctrl+Shift+R** (hard refresh)
-
-**Step 4:** Verify
-- Click avatar menu → "System Diagnostics"
-- Wait for checks → should all be ✅
-
-### System Diagnostics
-
-If deployment issues occur, use the built-in diagnostics:
-- In browser, click your avatar → **"System Diagnostics"**
-- Automatically checks contract, wallet, network, and balance
-- Shows clear error messages with fix instructions
-
----
-
-## 🚀 Quick Start (2 Minutes)
-
-See **QUICKSTART.md** for complete setup from scratch.
-
-### TL;DR - If Already Setup
-
-```bash
-# 1) Start Ganache Desktop manually
-#    RPC: http://127.0.0.1:7545, Chain ID: 1337
-
-# 2) Deploy contracts
-cd contracts
-npm run deploy:ganache
-
-# 3) Backend
-npm run dev:backend
-
-# 4) Frontend
-npm run dev:frontend
-
-# Then open http://localhost:3000
-```
-
-### First Time? Follow This:
-
-1. **Install dependencies**
-   ```bash
-   npm run setup
-   ```
-
-2. **Start Ganache Desktop manually**
-   - RPC: `http://127.0.0.1:7545`
-   - Chain ID: `1337` (or as shown in Ganache)
-
-3. **Deploy contracts**
-   ```bash
-   cd contracts
-   npm run deploy:ganache
-   ```
-
-4. **Start backend** (Terminal 2)
-   ```bash
-   npm run dev:backend
-   ```
-
-5. **Start frontend** (Terminal 3)
-   ```bash
-   npm run dev:frontend
-   ```
-
-6. **Open browser** → http://localhost:3000
-   - Click "Connect Wallet"
-   - Select MetaMask account
-   - Sign the authentication message
-   - View SLAs (seed data provided)
-
----
-
-## 💻 System Requirements
-
-- **Node.js** v16+
-- **npm** v8+
-- **Git**
-- **MetaMask** browser extension
-- **PostgreSQL** (optional, for production)
-
----
-
-## 🔗 Component Documentation
-
-Each folder has detailed docs:
-
-- **`frontend/README.md`** - React setup, structure, and development
-- **`backend/README.md`** - Oracle service, API endpoints, configuration
-- **`contracts/README.md`** - Smart contract design and testing
-
----
-
-## 📊 Key Features
-
-### Smart Contracts
-✅ State machine (CREATED → FUNDED → ACTIVE → BREACHED/SUCCESS)
-✅ Multi-signature escrow with client funds & provider stake
-✅ Automatic breach detection based on parametric thresholds
-✅ Escrow-only fund settlement on breach or success
-✅ Emergency pause/resume by admin
-
-### Backend Oracle
-✅ Real-time metric collection from APIs & IoT devices
-✅ WebSocket server for live broadcasts
-✅ REST API with 6+ endpoints
-✅ ESP32 device registration & authentication
-✅ Batch metric submission (up to 100 per request)
-✅ Database logging of all events
-
-### Frontend
-✅ Dual authentication (Email/MetaMask)
-✅ SLA creation with 3-step wizard
-✅ Provider acceptance/decline interface
-✅ Real-time metrics dashboard
-✅ Compliance statistics & charts
-✅ Role-based access (Client/Provider/Admin)
-
----
-
-## 🔄 Workflow Example
-
-1. **Client** creates SLA with terms:
-   - Metric: Uptime %
-   - Threshold: 99.5%
-   - Duration: 30 days
-   - Payment: 100 USDC
-   - Provider: 0xABC...
-
-2. **Client** creates SLA (client payment auto-deposited into escrow)
-
-3. **Provider** reviews and accepts (provider stake deposited)
-
-4. **Oracle** monitors uptime metric every 30 seconds
-
-5. **If breach**: Contract automatically:
-   - Detects uptime dropped below 99.5%
-   - Distributes escrow to client (client payment + provider stake)
-   - Emits event to update UI in real-time
-
-6. **If success**: After 30 days:
-   - Contract verifies no breaches
-   - Distributes escrow to provider (client payment + provider stake)
-
----
-
-## ✅ Final Submission Checklist
-
-1. **Redeploy contracts after any contract changes**
-   ```bash
-   cd contracts
-   npm run deploy:ganache
-   ```
-2. **Update frontend factory address** in `frontend/.env`
-   - `VITE_CONTRACT_ADDRESS=<new SLAFactory address>`
-3. **Set backend signer/admin config** in `backend/.env`
-   - `ORACLE_PRIVATE_KEY` should be the key for the intended settlement signer/arbitrator path
-   - `ADMIN_ADDRESSES` should include your admin wallet address(es)
-4. **Restart backend + frontend** after env changes.
-5. **Verify with one full flow:** create SLA → provider accepts/funds → settle and confirm payout tx.
-
----
-
-## 🛠️ Development Commands
-
-```bash
-# Setup
-npm run setup              # Install all dependencies
-
-# Development (run in parallel terminals)
-npm run deploy:ganache    # Deploy contracts to Ganache Desktop (RPC 7545)
-npm run dev:backend       # Start Oracle service (port 3001)
-npm run dev:frontend      # Start React app (port 3000)
-
-# Build
-npm run build             # Build all components
-npm run build:contracts   # Contracts only
-npm run build:backend     # Backend only
-npm run build:frontend    # Frontend only
-
-# Testing
-npm run test              # All tests
-npm run test:contracts    # Contract tests
-npm run test:backend      # Backend tests
-
-# Deployment (contracts)
-cd contracts
-npm run deploy:ganache
-```
-
----
-
-## 📚 Complete Guides
-
-- **QUICKSTART.md** - From scratch setup, ESP32 integration, MetaMask config
-- **API.md** - All REST endpoints, WebSocket messages
-- **ARCHITECTURE.md** - Detailed system design and data flow
-
----
-
-## 🔐 Security Notes
-
-- **Local Development**: Uses Hardhat test accounts (never use real keys)
-- **Ganache Desktop**: Use account keys from Ganache UI only for local development
-- **Oracle Execution**: Oracle account must have funds for gas
-- **MetaMask**: Always verify transaction details before signing
-- **API Keys**: Store securely in `.env`, never commit to git
-
----
-
-## 🤝 Contributing
-
-1. Create feature branch: `git checkout -b feature/name`
-2. Commit changes: `git commit -am 'Add feature'`
-3. Push to branch: `git push origin feature/name`
-4. Submit pull request
-
----
-
-## 📄 License
-
-MIT - See LICENSE file for details
-
----
-
-## 📞 Support
-
-For issues or questions:
-1. Check troubleshooting in QUICKSTART.md
-2. Review relevant README in `/frontend`, `/backend`, or `/contracts`
-3. Check ARCHITECTURE.md for technical details
-- Smart contract interaction via Ethers.js
-- Metric validation and submission
-- Scheduled monitoring and updates
-- Event logging and error handling
-
-**Key Files:**
-
-- `src/oracle.js` - Main Oracle service
-- `src/dataProvider.js` - External data fetching
-- `src/contractInteraction.js` - Contract calls
-- `config/oracle.config.js` - Configuration
-
-### `/contracts`
-
-Hardhat smart contract environment with:
-
-- SLA contract core logic
-- SLA Factory for creating new SLAs
-- Escrow and payment handling
-- State management
-- Event emissions
-
-**Key Files:**
-
-- `contracts/SLAContract.sol` - Main SLA contract
-- `contracts/SLAFactory.sol` - Factory pattern for SLA creation
-- `scripts/deploy.js` - Deployment script
-- `test/` - Contract tests
-
-## 🔷 System Architecture
-
-### Data Flow
-
-```
-Frontend UI
-    ↓ (Create SLA)
-Smart Contract (Blockchain)
-    ↓ (Active SLA)
-Oracle Service
-    ↓ (Fetch Data & Update)
-Smart Contract (Evaluate)
-    ↓ (Emit Events)
-Frontend (Listen & Update)
-```
-
-### State Machine
-
-```
-CREATED → FUNDED → ACTIVE → {BREACHED | SUCCESS}
-```
-
-### Key Components
-
-| Component      | Role                        | Technology         |
-| -------------- | --------------------------- | ------------------ |
-| Frontend       | User interface & monitoring | React, Ethers.js   |
-| Smart Contract | Core SLA logic & escrow     | Solidity, Hardhat  |
-| Oracle         | Data fetching & updates     | Node.js, Ethers.js |
+Open `http://localhost:3000` and connect MetaMask. See `QUICKSTART.md` for the detailed walkthrough.
 
 ## Configuration
 
-### Environment Variables
+### contracts/.env
 
-Create `.env` files in each folder:
+| Variable | Purpose |
+| --- | --- |
+| `PRIVATE_KEY` | Deployer key for local networks (Hardhat account #0 by default) |
+| `GANACHE_PRIVATE_KEY` | Ganache Desktop account key (optional, falls back to `PRIVATE_KEY`) |
+| `GANACHE_RPC_URL` | Ganache RPC endpoint (default `http://127.0.0.1:7545`) |
+| `SEPOLIA_RPC_URL`, `SEPOLIA_PRIVATE_KEY` | Sepolia testnet deployment |
+| `AMOY_RPC_URL`, `AMOY_PRIVATE_KEY` | Polygon Amoy testnet deployment |
+| `ETHERSCAN_API_KEY`, `POLYGONSCAN_API_KEY` | Contract verification (optional) |
 
-**Root & Backend (`.env`)**
+### backend/.env
 
+| Variable | Purpose |
+| --- | --- |
+| `RPC_URL`, `CHAIN_ID` | Chain the backend talks to |
+| `ORACLE_PRIVATE_KEY` | Oracle signer. Must be the `SLAFactory` deployer (the contract arbitrator) |
+| `SLA_FACTORY_ADDRESS` | Deployed `SLAFactory` address |
+| `ORACLE_ENABLED` | Set to `false` to disable the oracle loop |
+| `ORACLE_INTERVAL` | Metric submission interval in milliseconds (default 30000) |
+| `DEADLINE_CHECK_INTERVAL` | Deadline check interval in milliseconds (default 60000) |
+| `API_PORT` | REST/WebSocket port (default 3001) |
+| `CORS_ORIGIN` | Allowed origin(s), comma separated, or `*` |
+| `JWT_SECRET` | Secret used to sign login tokens; change for any shared deployment |
+| `ADMIN_ADDRESSES` | Comma-separated wallet addresses that receive the admin role |
+
+### frontend/.env
+
+| Variable | Purpose |
+| --- | --- |
+| `VITE_CONTRACT_ADDRESS` | Deployed `SLAFactory` address |
+| `VITE_CHAIN_ID` | Chain id the wallet must use (1337, 31337, 11155111, 80002) |
+| `VITE_CHAIN_NAME` | Human-readable network name used when adding the network to MetaMask |
+| `VITE_RPC_URL` | RPC URL used when adding the network to MetaMask |
+| `VITE_BLOCK_EXPLORER_URL` | Optional block explorer URL |
+| `VITE_API_BASE_URL` | Backend REST base URL |
+| `VITE_WS_URL` | Backend WebSocket URL |
+
+## Testnet deployment (free)
+
+Two free testnets are preconfigured: **Sepolia** (Ethereum) and **Polygon Amoy**. Both provide free test
+funds from public faucets.
+
+### 1. Deploy the contracts
+
+```bash
+cd contracts
+cp .env.example .env
+# Set SEPOLIA_RPC_URL and SEPOLIA_PRIVATE_KEY (or AMOY_RPC_URL and AMOY_PRIVATE_KEY)
+npm run deploy:sepolia        # or: npm run deploy:amoy
 ```
-RPC_URL=http://127.0.0.1:7545
-PRIVATE_KEY=your_ganache_private_key_here
-ORACLE_ADDRESS=your_address
+
+The deploy script prints the `SLAFactory` address and writes `contracts/deployments.json`.
+
+Optional verification:
+
+```bash
+npx hardhat verify --network sepolia <SLA_FACTORY_ADDRESS>
 ```
 
-**Frontend (`.env.local`)**
+### 2. Configure the backend
 
+```env
+RPC_URL=https://ethereum-sepolia-rpc.publicnode.com
+CHAIN_ID=11155111
+ORACLE_PRIVATE_KEY=<deployer private key>
+SLA_FACTORY_ADDRESS=<deployed factory address>
+ORACLE_ENABLED=true
+ORACLE_INTERVAL=60000
+JWT_SECRET=<long random string>
+ADMIN_ADDRESSES=<your admin wallet address>
+CORS_ORIGIN=https://<your-frontend-domain>
 ```
-VITE_CONTRACT_ADDRESS=deployed_factory_address
-VITE_RPC_URL=http://127.0.0.1:7545
+
+The oracle signer must be the factory deployer, because the factory owner is set as the arbitrator of
+every SLA and only the arbitrator can submit metrics or settle disputes.
+
+### 3. Configure and host the frontend
+
+```env
+VITE_CONTRACT_ADDRESS=<deployed factory address>
+VITE_CHAIN_ID=11155111
+VITE_CHAIN_NAME=Sepolia
+VITE_RPC_URL=https://ethereum-sepolia-rpc.publicnode.com
+VITE_BLOCK_EXPLORER_URL=https://sepolia.etherscan.io
+VITE_API_BASE_URL=https://<your-backend-domain>
+VITE_WS_URL=wss://<your-backend-domain>
 ```
+
+Build with `npm run build` in `frontend/` and deploy the `dist/` directory to any static host
+(Vercel, Netlify, Cloudflare Pages, GitHub Pages). The backend can be deployed as a Docker container
+(`backend/Dockerfile`) or directly to a Node host (Render, Railway, Fly.io). Set the same environment
+variables on the host.
+
+### 4. Verify the deployment
+
+1. Open the frontend, connect MetaMask, and approve the network switch prompt.
+2. Sign the login message.
+3. Create an SLA with a second wallet as provider.
+4. Accept the SLA from the provider wallet.
+5. Watch the oracle submit metrics and settle the SLA.
 
 ## Testing
 
-### Test Smart Contracts
-
 ```bash
-npm run test:contracts
+npm run test:contracts    # Hardhat contract tests (20 tests)
+npm run test:backend      # Node test runner suites
+npm run test              # Both
 ```
 
-### Test Backend Oracle
+## Root scripts
 
-```bash
-npm run test:backend
-```
+| Script | Description |
+| --- | --- |
+| `npm run setup` | Install dependencies for root, contracts, backend and frontend |
+| `npm run dev` | Run backend (API + oracle) and frontend concurrently |
+| `npm run dev:backend` | Backend API, WebSocket server and oracle |
+| `npm run dev:frontend` | Vite development server on port 3000 |
+| `npm run dev:contracts` | Local Hardhat node on port 8545 |
+| `npm run deploy:ganache` | Deploy contracts to Ganache Desktop |
+| `npm run deploy:sepolia` | Deploy contracts to Sepolia |
+| `npm run deploy:amoy` | Deploy contracts to Polygon Amoy |
+| `npm run export:abi` | Copy compiled ABIs into the frontend |
+| `npm run build` | Compile contracts, export ABIs and build the frontend |
+| `npm run test` | Run contract and backend tests |
+| `npm run screenshots` | Capture product screenshots into `docs/screenshots/` |
 
-### Test Everything
+Continuous integration is defined in `.github/workflows/ci.yml` and runs the contract tests, backend
+tests and frontend production build on every push and pull request.
 
-```bash
-npm run test
-```
+## Security notes
 
-## Key Functions
+- Never commit `.env` files or private keys. Use dedicated testnet keys with limited funds.
+- The oracle signer is the contract arbitrator. Treat `ORACLE_PRIVATE_KEY` as a privileged key.
+- Change `JWT_SECRET` and restrict `CORS_ORIGIN` for any deployment that is reachable from the internet.
+- The backend sets security headers with Helmet, limits request bodies to 1 MB and rate-limits `/api`
+  to 300 requests per minute per client.
+- The backend stores data in a JSON file (`backend/data/db.json`). This is suitable for demos and
+  testnets; use a managed database for production workloads.
+- The oracle generates simulated metric values for demonstration. Replace
+  `generateMetricValue` in `backend/src/oracle.js` with real data sources (see `backend/src/dataProvider.js`).
+- Contracts are not audited. Do not deploy to mainnet without an independent security review.
 
-### Smart Contract Functions
+## License
 
-- `createSLA(...)` - Initialize a new SLA
-- `depositClientFunds()` - Client deposits escrow
-- `depositProviderStake()` - Provider stakes collateral
-- `updateMetric(value)` - Oracle updates metric (called periodically)
-- `evaluateCondition()` - Check if threshold violated
-- `settleSLA()` - Finalize and distribute funds
+MIT. See `LICENSE`.
 
-### Oracle Functions
 
-- `monitorSLA()` - Main monitoring loop
-- `fetchMetric()` - Get data from API/sensor
-- `submitMetricToContract()` - Send data to contract
-- `handleSLABreach()` - Handle violation events
-
-### Frontend Functions
-
-- `createNewSLA()` - Submit SLA form
-- `acceptSLA()` - Provider accepts SLA
-- `listenToEvents()` - Watch contract events
-- `updateDashboard()` - Real-time UI updates
-
-## Diagram References
-
-- **Swimlane Diagram**: Shows interactions between User, Frontend, Smart Contract, and Oracle
-- **State Machine Diagram**: SLA state transitions
-- **Sequence Diagram**: Data flow and timing
-- **Activity Diagram**: Process flow with decision points
-
-## Development Workflow
-
-1. **Smart Contracts First**: Deploy and test contracts locally
-2. **Backend Oracle**: Develop and test data fetching logic
-3. **Frontend UI**: Build UI and integrate with contracts via Ethers.js
-4. **Integration Testing**: Test end-to-end flows
-
-## Additional Resources
-
-- [Hardhat Documentation](https://hardhat.org/docs)
-- [Ethers.js Documentation](https://docs.ethers.org/)
-- [React Documentation](https://react.dev/)
-- [Solidity Documentation](https://docs.soliditylang.org/)

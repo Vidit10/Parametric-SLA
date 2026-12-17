@@ -1,8 +1,9 @@
 import express from "express";
-import logger from "../utils/logger.js";
-import { authMiddleware } from "../middleware/authMiddleware.js";
-import db from "../db.js";
 import { ethers } from "ethers";
+import db from "../db.js";
+import logger from "../logger.js";
+import { authMiddleware } from "../middleware/authMiddleware.js";
+import { getProvider, getOracleSigner, getSLAContract, statusLabel } from "../blockchain.js";
 
 const router = express.Router();
 
@@ -14,39 +15,23 @@ const ensureAdmin = (req, res) => {
   return true;
 };
 
-const getRpcProvider = () => {
-  const rpcUrl = process.env.RPC_URL || "http://127.0.0.1:7545";
-  return new ethers.JsonRpcProvider(rpcUrl);
-};
+const TERMINAL_STATUSES = new Set(["BREACHED", "SUCCESS", "RESOLVED", "DECLINED"]);
 
-const getOracleSigner = () => {
-  const provider = getRpcProvider();
-  const privateKey = process.env.ORACLE_PRIVATE_KEY;
-  if (!privateKey) {
-    throw new Error("ORACLE_PRIVATE_KEY is not configured");
-  }
-  return new ethers.Wallet(privateKey, provider);
-};
+const formatSLA = (sla) => ({
+  ...sla,
+  createdAt: new Date(sla.created_at),
+});
 
 /**
- * Get all SLAs for a user
+ * GET /api/sla/list
+ * SLAs in which the authenticated wallet is client or provider.
  */
 router.get("/list", authMiddleware, async (req, res) => {
   try {
     const userAddress = req.user.address || req.user.email;
-    logger.info(`Fetching SLAs for: ${userAddress}`);
-
-    // Query database for SLAs where user is client or provider
     const slas = await db.getSLAsByUser(userAddress);
 
-    res.json({
-      success: true,
-      count: slas.length,
-      slas: slas.map(sla => ({
-        ...sla,
-        createdAt: new Date(sla.created_at),
-      })),
-    });
+    res.json({ success: true, count: slas.length, slas: slas.map(formatSLA) });
   } catch (error) {
     logger.error(`Error fetching SLAs: ${error.message}`);
     res.status(500).json({ error: "Failed to fetch SLAs" });
@@ -54,21 +39,14 @@ router.get("/list", authMiddleware, async (req, res) => {
 });
 
 /**
- * Get all SLAs (admin only)
+ * GET /api/sla/list-all (admin only)
  */
 router.get("/list-all", authMiddleware, async (req, res) => {
   try {
     if (!ensureAdmin(req, res)) return;
 
     const slas = await db.getAllSLAs();
-    res.json({
-      success: true,
-      count: slas.length,
-      slas: slas.map((sla) => ({
-        ...sla,
-        createdAt: new Date(sla.created_at),
-      })),
-    });
+    res.json({ success: true, count: slas.length, slas: slas.map(formatSLA) });
   } catch (error) {
     logger.error(`Error fetching all SLAs: ${error.message}`);
     res.status(500).json({ error: "Failed to fetch all SLAs" });
@@ -76,39 +54,8 @@ router.get("/list-all", authMiddleware, async (req, res) => {
 });
 
 /**
- * Get SLA details
- */
-router.get("/:slaId", authMiddleware, async (req, res) => {
-  try {
-    const { slaId } = req.params;
-
-    const sla = await db.getSLARecord(slaId);
-    if (!sla) {
-      return res.status(404).json({ error: "SLA not found" });
-    }
-
-    // Get metrics for this SLA
-    const metrics = await db.getMetricsForSLA(slaId, 100);
-    
-    // Calculate compliance summary
-    const summary = await db.getComplianceSummary(slaId);
-
-    res.json({
-      success: true,
-      sla: {
-        ...sla,
-        metrics,
-        compliance: summary,
-      },
-    });
-  } catch (error) {
-    logger.error(`Error fetching SLA: ${error.message}`);
-    res.status(500).json({ error: "Failed to fetch SLA" });
-  }
-});
-
-/**
- * Create new SLA - records in database before blockchain call
+ * POST /api/sla
+ * Persist an SLA that was created on-chain.
  */
 router.post("/", authMiddleware, async (req, res) => {
   try {
@@ -124,32 +71,28 @@ router.post("/", authMiddleware, async (req, res) => {
       createdBlockNumber,
     } = req.body;
 
-    if (!provider || !metric || !threshold) {
-      return res.status(400).json({ error: "Missing required fields" });
+    if (!provider || !metric || threshold === undefined) {
+      return res.status(400).json({ error: "provider, metric and threshold are required" });
+    }
+    if (!ethers.isAddress(provider)) {
+      return res.status(400).json({ error: "Invalid provider address" });
     }
 
-    logger.info(`Creating SLA with provider: ${provider}`);
-
-    // Create SLA record in database
     const slaRecord = await db.createSLARecord({
       slaAddress,
       client: req.user.address || req.user.email,
       provider,
       metric,
-      threshold: parseFloat(threshold),
-      duration: parseInt(duration),
-      clientPayment: parseFloat(clientPayment),
-      providerStake: parseFloat(providerStake),
+      threshold: Number(threshold),
+      duration: Number(duration),
+      clientPayment: Number(clientPayment),
+      providerStake: Number(providerStake),
       status: "CREATED",
       transactionHash,
       createdBlockNumber,
     });
 
-    res.json({
-      success: true,
-      message: "SLA created successfully",
-      sla: slaRecord,
-    });
+    res.json({ success: true, message: "SLA created successfully", sla: slaRecord });
   } catch (error) {
     logger.error(`Error creating SLA: ${error.message}`);
     res.status(500).json({ error: "Failed to create SLA" });
@@ -157,8 +100,8 @@ router.post("/", authMiddleware, async (req, res) => {
 });
 
 /**
- * Resolve and update pending SLA address from transaction hash
  * POST /api/sla/resolve-address
+ * Resolve a pending SLA record to its deployed contract address.
  */
 router.post("/resolve-address", authMiddleware, async (req, res) => {
   try {
@@ -177,13 +120,11 @@ router.post("/resolve-address", authMiddleware, async (req, res) => {
       return res.json({ success: true, slaAddress: record.sla_address, updated: false });
     }
 
-    const rpcUrl = process.env.RPC_URL || "http://127.0.0.1:8545";
-    const provider = new ethers.JsonRpcProvider(rpcUrl);
+    const provider = getProvider();
     let resolvedAddress = null;
 
     if (transactionHash) {
       const receipt = await provider.getTransactionReceipt(transactionHash);
-
       if (receipt) {
         const iface = new ethers.Interface([
           "event SLADeployed(address indexed slaAddress, address indexed client, address indexed provider)",
@@ -193,7 +134,7 @@ router.post("/resolve-address", authMiddleware, async (req, res) => {
           try {
             const parsed = iface.parseLog(log);
             if (parsed?.name === "SLADeployed") {
-              resolvedAddress = parsed.args?.slaAddress || parsed.args?.[0] || null;
+              resolvedAddress = parsed.args?.slaAddress || null;
               if (resolvedAddress && ethers.isAddress(resolvedAddress)) {
                 break;
               }
@@ -206,19 +147,16 @@ router.post("/resolve-address", authMiddleware, async (req, res) => {
     }
 
     if (!resolvedAddress) {
-      const factoryAddress = process.env.SLA_FACTORY_ADDRESS || process.env.VITE_CONTRACT_ADDRESS;
+      const factoryAddress = process.env.SLA_FACTORY_ADDRESS;
       if (!factoryAddress || !ethers.isAddress(factoryAddress)) {
         return res.status(400).json({ error: "Factory address not configured for fallback resolution" });
       }
 
-      const factoryAbi = [
-        "function getDeployedSLAs() public view returns (address[])",
-      ];
-      const slaAbi = [
-        "function getSLADetails() public view returns (address,address,string,uint256,uint256,uint8)",
-      ];
-
-      const factory = new ethers.Contract(factoryAddress, factoryAbi, provider);
+      const factory = new ethers.Contract(
+        factoryAddress,
+        ["function getDeployedSLAs() view returns (address[])"],
+        provider,
+      );
       const deployed = await factory.getDeployedSLAs();
 
       const targetClient = (record.client_address || "").toLowerCase();
@@ -228,18 +166,13 @@ router.post("/resolve-address", authMiddleware, async (req, res) => {
 
       for (const candidateAddress of deployed) {
         try {
-          const candidate = new ethers.Contract(candidateAddress, slaAbi, provider);
+          const candidate = getSLAContract(candidateAddress, provider);
           const details = await candidate.getSLADetails();
-          const cClient = (details[0] || "").toLowerCase();
-          const cProvider = (details[1] || "").toLowerCase();
-          const cMetric = (details[2] || "").toLowerCase();
-          const cThreshold = Number(details[3] || 0);
-
           if (
-            cClient === targetClient &&
-            cProvider === targetProvider &&
-            cMetric === targetMetric &&
-            cThreshold === targetThreshold
+            (details[0] || "").toLowerCase() === targetClient &&
+            (details[1] || "").toLowerCase() === targetProvider &&
+            (details[2] || "").toLowerCase() === targetMetric &&
+            Number(details[3] || 0) === targetThreshold
           ) {
             resolvedAddress = candidateAddress;
             break;
@@ -251,17 +184,13 @@ router.post("/resolve-address", authMiddleware, async (req, res) => {
     }
 
     if (!resolvedAddress || !ethers.isAddress(resolvedAddress)) {
-      return res.status(400).json({ error: "Could not resolve SLA address yet. Ensure contract is deployed and factory address is current." });
+      return res.status(400).json({
+        error: "Could not resolve SLA address yet. Ensure the contract is deployed and the factory address is current.",
+      });
     }
 
     const updated = await db.updateSLAAddressById(recordId, resolvedAddress);
-
-    res.json({
-      success: true,
-      updated: true,
-      slaAddress: resolvedAddress,
-      sla: updated,
-    });
+    res.json({ success: true, updated: true, slaAddress: resolvedAddress, sla: updated });
   } catch (error) {
     logger.error(`Error resolving SLA address: ${error.message}`);
     res.status(500).json({ error: "Failed to resolve SLA address" });
@@ -269,36 +198,30 @@ router.post("/resolve-address", authMiddleware, async (req, res) => {
 });
 
 /**
- * Record SLA event (accept, decline, funded, etc.)
+ * POST /api/sla/events
+ * Record a lifecycle event and update the SLA status accordingly.
  */
 router.post("/events", authMiddleware, async (req, res) => {
   try {
     const { slaAddress, eventType, provider, client, amount } = req.body;
 
     if (!slaAddress || !eventType) {
-      return res.status(400).json({ error: "Missing required fields" });
+      return res.status(400).json({ error: "slaAddress and eventType are required" });
     }
 
-    logger.info(`Recording event for SLA ${slaAddress}: ${eventType}`);
+    const actor = provider || client || req.user.address || req.user.email;
 
-    // Record in database
     const event = await db.recordEvent({
       slaAddress,
       eventType,
-      provider: provider || req.user.address || req.user.email,
-      client: client || req.user.address || req.user.email,
-      details: JSON.stringify({ amount }),
+      provider: actor,
+      details: amount !== undefined ? { amount } : {},
     });
 
-    // Update SLA status based on event
     let newStatus = null;
     if (eventType === "PROVIDER_DECLINED") {
       newStatus = "DECLINED";
-    } else if (
-      eventType === "PROVIDER_ACCEPTED" ||
-      eventType === "CLIENT_FUNDED" ||
-      eventType === "PROVIDER_FUNDED"
-    ) {
+    } else if (["PROVIDER_ACCEPTED", "CLIENT_FUNDED", "PROVIDER_FUNDED"].includes(eventType)) {
       const history = await db.getSLAEvents(slaAddress, 200);
       const hasClientFunding = history.some((evt) => evt.event_type === "CLIENT_FUNDED");
       const hasProviderFunding = history.some((evt) => evt.event_type === "PROVIDER_FUNDED");
@@ -312,10 +235,7 @@ router.post("/events", authMiddleware, async (req, res) => {
       }
     }
 
-    res.json({
-      success: true,
-      event,
-    });
+    res.json({ success: true, event });
   } catch (error) {
     logger.error(`Error recording event: ${error.message}`);
     res.status(500).json({ error: "Failed to record event" });
@@ -323,22 +243,43 @@ router.post("/events", authMiddleware, async (req, res) => {
 });
 
 /**
- * Get SLA history
+ * GET /api/sla/:slaId
+ */
+router.get("/:slaId", authMiddleware, async (req, res) => {
+  try {
+    const { slaId } = req.params;
+    const sla = await db.getSLARecord(slaId);
+    if (!sla) {
+      return res.status(404).json({ error: "SLA not found" });
+    }
+
+    const [metrics, compliance] = await Promise.all([
+      db.getMetricsForSLA(slaId, 100),
+      db.getComplianceSummary(slaId),
+    ]);
+
+    res.json({ success: true, sla: { ...sla, metrics, compliance } });
+  } catch (error) {
+    logger.error(`Error fetching SLA: ${error.message}`);
+    res.status(500).json({ error: "Failed to fetch SLA" });
+  }
+});
+
+/**
+ * GET /api/sla/:slaId/history
  */
 router.get("/:slaId/history", authMiddleware, async (req, res) => {
   try {
-    const { slaId } = req.params;
-
-    // Query database for events
-    const events = await db.getSLAEvents(slaId);
+    const events = await db.getSLAEvents(req.params.slaId);
 
     res.json({
       success: true,
       count: events.length,
-      history: events.map(evt => ({
+      history: events.map((evt) => ({
         timestamp: new Date(evt.created_at),
         event: evt.event_type,
-        details: evt.details,
+        details: evt.event_description,
+        metadata: evt.metadata,
       })),
     });
   } catch (error) {
@@ -348,68 +289,46 @@ router.get("/:slaId/history", authMiddleware, async (req, res) => {
 });
 
 /**
- * Check SLA deadline and settle if needed
  * POST /api/sla/:slaId/check-deadline
+ * Settles the SLA in favour of the provider if the SLA period has elapsed.
  */
 router.post("/:slaId/check-deadline", authMiddleware, async (req, res) => {
   try {
     const { slaId } = req.params;
-
-    logger.info(`Checking deadline for SLA ${slaId}`);
-
-    // Get SLA from database
     const sla = await db.getSLARecord(slaId);
     if (!sla) {
       return res.status(404).json({ error: "SLA not found" });
     }
+    if (!ethers.isAddress(slaId)) {
+      return res.status(400).json({ error: "SLA address is not on-chain yet" });
+    }
 
-    // Check if duration has passed
-    const createdAt = new Date(sla.created_at);
-    const now = new Date();
-    const elapsedSeconds = Math.floor((now - createdAt) / 1000);
+    const contract = getSLAContract(slaId, getOracleSigner());
 
-    if (elapsedSeconds < sla.duration) {
-      return res.json({
+    let receipt;
+    try {
+      const tx = await contract.checkDeadline();
+      receipt = await tx.wait();
+    } catch (chainError) {
+      return res.status(400).json({
         success: false,
-        message: "SLA period not yet ended",
-        timeRemaining: sla.duration - elapsedSeconds,
-        elapsedSeconds,
+        message: "SLA is not eligible for deadline settlement yet",
+        details: chainError.shortMessage || chainError.message,
       });
     }
 
-    // Call contract to check deadline
-    const { ethers } = await import("ethers");
-    const rpcUrl = process.env.RPC_URL || "http://127.0.0.1:8545";
-    const provider = new ethers.JsonRpcProvider(rpcUrl);
-    const privateKey = process.env.ORACLE_PRIVATE_KEY || 
-      "0x59c6995e6f3789eca1bde2eddcabbb1742f7ee6f13d39fefc959d8269c5f0b6e";
-    
-    const signer = new ethers.Wallet(privateKey, provider);
-
-    const SLA_CONTRACT_ABI = [
-      "function checkDeadline() public",
-      "function status() public view returns (uint8)",
-    ];
-
-    const slaContract = new ethers.Contract(slaId, SLA_CONTRACT_ABI, signer);
-    const tx = await slaContract.checkDeadline();
-    const receipt = await tx.wait();
-
-    // Update database status to SUCCESS
     await db.updateSLAStatus(slaId, "SUCCESS", new Date());
-
-    // Record settlement event
     await db.recordEvent({
       slaAddress: slaId,
       eventType: "SLA_SETTLED_SUCCESS",
       provider: sla.provider_address,
-      client: sla.client_address,
+      details: { transactionHash: receipt.hash },
     });
 
     res.json({
       success: true,
       message: "SLA settled successfully",
-      transactionHash: receipt.transactionHash,
+      transactionHash: receipt.hash,
       status: "SUCCESS",
     });
   } catch (error) {
@@ -419,90 +338,66 @@ router.post("/:slaId/check-deadline", authMiddleware, async (req, res) => {
 });
 
 /**
- * Check for SLA breaches
  * POST /api/sla/:slaId/check-breach
+ * Settles the SLA in favour of the client if the breach threshold is met.
  */
 router.post("/:slaId/check-breach", authMiddleware, async (req, res) => {
   try {
     const { slaId } = req.params;
-
-    logger.info(`Checking breaches for SLA ${slaId}`);
-
-    // Get SLA from database
     const sla = await db.getSLARecord(slaId);
     if (!sla) {
       return res.status(404).json({ error: "SLA not found" });
     }
+    if (!ethers.isAddress(slaId)) {
+      return res.status(400).json({ error: "SLA address is not on-chain yet" });
+    }
 
-    // Get metrics to check for breaches
     const metrics = await db.getMetricsForSLA(slaId, 1000);
-    const breaches = metrics.filter(m => m.metric_value < sla.threshold);
+    const breaches = metrics.filter((m) => Number(m.metric_value) < Number(sla.threshold));
     const breachPercentage = metrics.length > 0 ? (breaches.length / metrics.length) * 100 : 0;
 
-    // Breach threshold is 3 consecutive breaches
-    const recentMetrics = metrics.slice(-3);
-    const hasConsecutiveBreaches = recentMetrics.length === 3 && 
-                                   recentMetrics.every(m => m.metric_value < sla.threshold);
+    const contract = getSLAContract(slaId, getOracleSigner());
 
-    if (hasConsecutiveBreaches || breachPercentage > 50) {
-      // Call contract to trigger breach
-      const { ethers } = await import("ethers");
-      const rpcUrl = process.env.RPC_URL || "http://127.0.0.1:8545";
-      const provider = new ethers.JsonRpcProvider(rpcUrl);
-      const privateKey = process.env.ORACLE_PRIVATE_KEY || 
-        "0x59c6995e6f3789eca1bde2eddcabbb1742f7ee6f13d39fefc959d8269c5f0b6e";
-      
-      const signer = new ethers.Wallet(privateKey, provider);
-
-      const SLA_CONTRACT_ABI = [
-        "function checkBreach() public",
-        "function status() public view returns (uint8)",
-      ];
-
-      const slaContract = new ethers.Contract(slaId, SLA_CONTRACT_ABI, signer);
-      const tx = await slaContract.checkBreach();
-      const receipt = await tx.wait();
-
-      // Update database status to BREACHED
-      await db.updateSLAStatus(slaId, "BREACHED", new Date());
-
-      // Record breach event
-      await db.recordEvent({
-        slaAddress: slaId,
-        eventType: "SLA_BREACHED",
-        client: sla.client_address,
-        provider: sla.provider_address,
-        breachCount: breaches.length,
-      });
-
+    let receipt;
+    try {
+      const tx = await contract.checkBreach();
+      receipt = await tx.wait();
+    } catch (chainError) {
       return res.json({
         success: true,
-        breached: true,
-        message: "SLA has been breached - provider stake forfeited to client",
-        transactionHash: receipt.transactionHash,
+        breached: false,
+        message: "SLA has not breached yet",
         breachDetails: {
-          consecutiveBreaches: hasConsecutiveBreaches,
           breachCount: breaches.length,
           breachPercentage: Math.round(breachPercentage * 100) / 100,
           totalMetrics: metrics.length,
         },
-        settlement: {
-          clientReceives: sla.payment_amount + sla.provider_stake,
-          providerReceives: 0,
-          reason: "Provider failed to meet SLA threshold",
-        },
+        details: chainError.shortMessage || chainError.message,
       });
     }
 
+    await db.updateSLAStatus(slaId, "BREACHED", new Date());
+    await db.recordEvent({
+      slaAddress: slaId,
+      eventType: "SLA_BREACHED",
+      provider: sla.provider_address,
+      details: { breachCount: breaches.length, transactionHash: receipt.hash },
+    });
+
     res.json({
       success: true,
-      breached: false,
-      message: "SLA has not breached yet",
+      breached: true,
+      message: "SLA has been breached - provider stake forfeited to client",
+      transactionHash: receipt.hash,
       breachDetails: {
-        consecutiveBreaches: hasConsecutiveBreaches,
         breachCount: breaches.length,
         breachPercentage: Math.round(breachPercentage * 100) / 100,
         totalMetrics: metrics.length,
+      },
+      settlement: {
+        clientReceives: Number(sla.payment_amount) + Number(sla.provider_stake),
+        providerReceives: 0,
+        reason: "Provider failed to meet SLA threshold",
       },
     });
   } catch (error) {
@@ -512,9 +407,8 @@ router.post("/:slaId/check-breach", authMiddleware, async (req, res) => {
 });
 
 /**
- * Admin settlement controller
- * POST /api/sla/:slaId/admin-settle
- * body: { decision: "BREACHED" | "SUCCESS" }
+ * POST /api/sla/:slaId/admin-settle (admin only)
+ * Tries condition-based settlement first, then falls back to the arbitrator override.
  */
 router.post("/:slaId/admin-settle", authMiddleware, async (req, res) => {
   try {
@@ -532,8 +426,7 @@ router.post("/:slaId/admin-settle", authMiddleware, async (req, res) => {
       return res.status(404).json({ error: "SLA not found" });
     }
 
-    const terminalStatuses = new Set(["BREACHED", "SUCCESS", "RESOLVED", "DECLINED"]);
-    if (terminalStatuses.has((sla.status || "").toUpperCase())) {
+    if (TERMINAL_STATUSES.has((sla.status || "").toUpperCase())) {
       return res.status(400).json({
         error: "SLA is already over and cannot be settled again",
         details: `Current status is ${sla.status}. Settlement is single-execution only.`,
@@ -545,96 +438,47 @@ router.post("/:slaId/admin-settle", authMiddleware, async (req, res) => {
     }
 
     const signer = getOracleSigner();
-    const contract = new ethers.Contract(
-      slaId,
-      [
-        "function client() public view returns (address)",
-        "function provider() public view returns (address)",
-        "function arbitrator() public view returns (address)",
-        "function status() public view returns (uint8)",
-        "function disputeStatus() public view returns (uint8)",
-        "function initiateSLADispute(string memory _reason) public",
-        "function resolveDispute(bool _isClientWinner) public",
-        "function adminSettle(bool _isClientWinner, string memory _reason) public",
-        "function checkBreach() public",
-        "function checkDeadline() public",
-      ],
-      signer,
-    );
+    const contract = getSLAContract(slaId, signer);
 
-    let tx = null;
-    let receipt = null;
-    let executionMode = "CONDITION_BASED";
-    const totalPool = Number(sla.payment_amount || 0) + Number(sla.provider_stake || 0);
-    let contractBalanceWei = "0";
-
-    try {
-      const onChainBalance = await signer.provider.getBalance(slaId);
-      contractBalanceWei = onChainBalance.toString();
-    } catch {
-      contractBalanceWei = "0";
-    }
-
-    const onChainStatus = Number(await contract.status());
-    if ([3, 4, 6].includes(onChainStatus)) {
+    const onChainStatus = statusLabel(await contract.status());
+    if (TERMINAL_STATUSES.has(onChainStatus)) {
       return res.status(400).json({
         error: "SLA is already over on-chain and cannot be settled again",
-        details: `On-chain status is ${onChainStatus} (terminal).`,
+        details: `On-chain status is ${onChainStatus}.`,
       });
     }
 
-    // 1) Try standard condition-based settlement first
+    const contractBalance = await signer.provider.getBalance(slaId);
+    const totalPool = Number(sla.payment_amount || 0) + Number(sla.provider_stake || 0);
+
+    let receipt;
+    let executionMode = "CONDITION_BASED";
+
     try {
-      if (decision === "BREACHED") {
-        tx = await contract.checkBreach();
-      } else {
-        tx = await contract.checkDeadline();
-      }
-    } catch (conditionErr) {
-      // 2) Try explicit admin override if contract supports it
+      const tx = decision === "BREACHED" ? await contract.checkBreach() : await contract.checkDeadline();
+      receipt = await tx.wait();
+    } catch (conditionError) {
       try {
         const reason =
           decision === "BREACHED"
             ? "Admin override settlement: breached"
             : "Admin override settlement: successful";
-        tx = await contract.adminSettle(decision === "BREACHED", reason);
+        const tx = await contract.adminSettle(decision === "BREACHED", reason);
+        receipt = await tx.wait();
         executionMode = "ADMIN_OVERRIDE";
-      } catch (adminOverrideErr) {
-        // 3) Fallback to dispute resolution only if signer equals legacy arbitrator/client
-        try {
-          const onChainClient = (await contract.client()).toLowerCase();
-          const signerAddress = signer.address.toLowerCase();
-
-          if (signerAddress !== onChainClient) {
-            throw new Error(
-              `Fallback dispute resolution requires arbitrator/client signer (${onChainClient}), but current signer is ${signer.address}.`,
-            );
-          }
-
-          const currentDisputeStatus = Number(await contract.disputeStatus()); // 0 NONE, 1 PENDING
-          if (currentDisputeStatus !== 1) {
-            const reason =
-              decision === "BREACHED"
-                ? "Admin override: settle as breached"
-                : "Admin override: settle as successful";
-            const initTx = await contract.initiateSLADispute(reason);
-            await initTx.wait();
-          }
-
-          tx = await contract.resolveDispute(decision === "BREACHED");
-          executionMode = "DISPUTE_FALLBACK";
-        } catch (disputeErr) {
-          const onChainArbitrator = (await contract.arbitrator()).toLowerCase();
-          const signerAddress = signer.address.toLowerCase();
-          throw new Error(
-            `Escrow-only settlement failed. No external wallet payout is allowed. Contract balance is ${ethers.formatEther(contractBalanceWei)} ETH, expected escrow pool is ${totalPool} ETH. Condition error: ${conditionErr.message}. Admin override error: ${adminOverrideErr.message}. Dispute fallback error: ${disputeErr.message}. Current signer: ${signer.address}. Contract arbitrator: ${onChainArbitrator}. Legacy dispute fallback requires client signer: ${await contract.client()}.`,
-          );
-        }
+      } catch (overrideError) {
+        const onChainArbitrator = await contract.arbitrator();
+        return res.status(400).json({
+          error: "Settlement could not be executed on-chain",
+          details: [
+            `Condition-based settlement failed: ${conditionError.shortMessage || conditionError.message}`,
+            `Arbitrator override failed: ${overrideError.shortMessage || overrideError.message}`,
+            `Contract balance: ${ethers.formatEther(contractBalance)} ETH (expected pool ${totalPool} ETH)`,
+            `Oracle signer: ${signer.address}`,
+            `Contract arbitrator: ${onChainArbitrator}`,
+          ].join(" | "),
+        });
       }
-    }
-
-    if (!receipt) {
-      receipt = await tx.wait();
     }
 
     const nextStatus = decision === "BREACHED" ? "BREACHED" : "SUCCESS";
@@ -643,11 +487,10 @@ router.post("/:slaId/admin-settle", authMiddleware, async (req, res) => {
       slaAddress: slaId,
       eventType: `ADMIN_SETTLED_${nextStatus}`,
       provider: sla.provider_address,
-      client: sla.client_address,
       details: {
         decision,
         admin: req.user.address,
-        transactionHash: receipt.transactionHash,
+        transactionHash: receipt.hash,
         executionMode,
       },
     });
@@ -655,7 +498,7 @@ router.post("/:slaId/admin-settle", authMiddleware, async (req, res) => {
     res.json({
       success: true,
       message: `SLA settled as ${nextStatus}`,
-      transactionHash: receipt.transactionHash,
+      transactionHash: receipt.hash,
       status: nextStatus,
       executionMode,
       payout: {
@@ -664,47 +507,37 @@ router.post("/:slaId/admin-settle", authMiddleware, async (req, res) => {
       },
       escrow: {
         contractAddress: slaId,
-        contractBalanceWei,
-        contractBalanceEth: ethers.formatEther(contractBalanceWei),
+        contractBalanceWei: contractBalance.toString(),
+        contractBalanceEth: ethers.formatEther(contractBalance),
       },
-      note: "Settlement executed from SLA escrow only. No admin/oracle wallet payout path is used.",
+      note: "Settlement is executed from the SLA contract escrow only.",
     });
   } catch (error) {
     logger.error(`Admin settle failed: ${error.message}`);
-    res.status(500).json({
-      error:
-        "Settlement could not be executed on-chain for selected decision. This contract only allows breach/success settlement when its conditions are met.",
-      details: error.message,
-    });
+    res.status(500).json({ error: "Settlement failed", details: error.message });
   }
 });
 
 /**
- * Get SLA settlement details
  * GET /api/sla/:slaId/settlement
  */
 router.get("/:slaId/settlement", authMiddleware, async (req, res) => {
   try {
     const { slaId } = req.params;
-
     const sla = await db.getSLARecord(slaId);
     if (!sla) {
       return res.status(404).json({ error: "SLA not found" });
     }
 
     const createdAt = new Date(sla.created_at);
-    const now = new Date();
-    const elapsedSeconds = Math.floor((now - createdAt) / 1000);
-    const percentComplete = Math.min(100, Math.floor((elapsedSeconds / sla.duration) * 100));
+    const elapsedSeconds = Math.floor((Date.now() - createdAt.getTime()) / 1000);
+    const duration = Number(sla.duration) || 1;
+    const percentComplete = Math.min(100, Math.floor((elapsedSeconds / duration) * 100));
 
-    // Get metrics to determine compliance
     const metrics = await db.getMetricsForSLA(slaId, 1000);
-    const breaches = metrics.filter(m => m.metric_value < sla.threshold);
-    const compliance = metrics.length > 0
-      ? (1 - (breaches.length / metrics.length)) * 100
-      : 0;
+    const breaches = metrics.filter((m) => Number(m.metric_value) < Number(sla.threshold));
+    const compliance = metrics.length > 0 ? (1 - breaches.length / metrics.length) * 100 : 0;
 
-    // Determine settlement outcome
     let settlementOutcome = "PENDING";
     let clientAmount = 0;
     let providerAmount = 0;
@@ -712,13 +545,11 @@ router.get("/:slaId/settlement", authMiddleware, async (req, res) => {
 
     if (sla.status === "BREACHED") {
       settlementOutcome = "BREACHED";
-      clientAmount = sla.payment_amount + sla.provider_stake;
-      providerAmount = 0;
+      clientAmount = Number(sla.payment_amount) + Number(sla.provider_stake);
       reason = "Provider failed to meet SLA threshold - stake forfeited";
-    } else if (sla.status === "SUCCESS" || elapsedSeconds >= sla.duration) {
+    } else if (sla.status === "SUCCESS" || elapsedSeconds >= duration) {
       settlementOutcome = "SUCCESS";
-      clientAmount = 0;
-      providerAmount = sla.payment_amount + sla.provider_stake;
+      providerAmount = Number(sla.payment_amount) + Number(sla.provider_stake);
       reason = "Provider met all SLA requirements";
     }
 
@@ -730,22 +561,22 @@ router.get("/:slaId/settlement", authMiddleware, async (req, res) => {
         provider: sla.provider_address,
         status: sla.status,
         createdAt,
-        duration: sla.duration,
+        duration,
         elapsedSeconds,
         percentComplete,
         compliance: Math.round(compliance * 100) / 100,
         metricsSubmitted: metrics.length,
-        clientPayment: sla.payment_amount,
-        providerStake: sla.provider_stake,
+        clientPayment: Number(sla.payment_amount),
+        providerStake: Number(sla.provider_stake),
       },
       settlement: {
         outcome: settlementOutcome,
         reason,
-        eligible: elapsedSeconds >= sla.duration,
-        timeRemaining: Math.max(0, sla.duration - elapsedSeconds),
+        eligible: elapsedSeconds >= duration,
+        timeRemaining: Math.max(0, duration - elapsedSeconds),
         clientReceives: clientAmount,
         providerReceives: providerAmount,
-        totalPool: sla.payment_amount + sla.provider_stake,
+        totalPool: Number(sla.payment_amount) + Number(sla.provider_stake),
       },
     });
   } catch (error) {
@@ -755,26 +586,20 @@ router.get("/:slaId/settlement", authMiddleware, async (req, res) => {
 });
 
 /**
- * Delete SLA - only by creator before acceptance
+ * DELETE /api/sla/:slaId
+ * Only the creator can delete an SLA that has not been accepted yet.
  */
 router.delete("/:slaId", authMiddleware, async (req, res) => {
   try {
     const { slaId } = req.params;
     const userAddress = req.user.address || req.user.email;
 
-    logger.info(`Deleting SLA ${slaId} by ${userAddress}`);
-
     const deleted = await db.deleteSLA(slaId, userAddress);
-
     if (!deleted) {
       return res.status(404).json({ error: "SLA not found" });
     }
 
-    res.json({
-      success: true,
-      message: "SLA deleted successfully",
-      deleted,
-    });
+    res.json({ success: true, message: "SLA deleted successfully", deleted });
   } catch (error) {
     logger.error(`Error deleting SLA: ${error.message}`);
     res.status(400).json({ error: error.message });

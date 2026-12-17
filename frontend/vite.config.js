@@ -12,5 +12,16 @@ export default defineConfig({
   build: {
     target: "esnext",
     minify: "terser",
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          react: ["react", "react-dom", "react-router-dom", "zustand"],
+          mui: ["@mui/material", "@mui/icons-material", "@emotion/react", "@emotion/styled"],
+          ethers: ["ethers"],
+          charts: ["recharts"],
+        },
+      },
+    },
   },
 });
+

@@ -5,7 +5,8 @@ import crypto from "crypto";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const DB_FILE_PATH = path.join(__dirname, "..", "data", "db.json");
+const DB_FILE_PATH =
+  process.env.DB_FILE_PATH || path.join(__dirname, "..", "data", "db.json");
 
 const createDefaultDb = () => ({
   counters: {
@@ -75,16 +76,6 @@ class JsonDb {
   nextId(dbData, key) {
     dbData.counters[key] = (dbData.counters[key] || 0) + 1;
     return dbData.counters[key];
-  }
-
-  async query(text, params = []) {
-    if (text.includes("FROM esp32_devices") && params.length === 1) {
-      const dbData = await this.readDb();
-      const deviceId = params[0];
-      const rows = dbData.esp32_devices.filter((d) => d.device_id === deviceId);
-      return { rows };
-    }
-    return { rows: [] };
   }
 
   async createSLARecord(slaData) {
@@ -301,6 +292,11 @@ class JsonDb {
     return dbData.esp32_devices.find((d) => d.api_key === apiKey) || null;
   }
 
+  async getESP32DeviceById(deviceId) {
+    const dbData = await this.readDb();
+    return dbData.esp32_devices.find((d) => d.device_id === deviceId) || null;
+  }
+
   async updateESP32Heartbeat(deviceId) {
     return this.mutate(async (dbData) => {
       const index = dbData.esp32_devices.findIndex((d) => d.device_id === deviceId);
@@ -319,16 +315,8 @@ class JsonDb {
 
   async recordEvent(eventData) {
     return this.mutate(async (dbData) => {
-      let normalized = eventData;
-      if (typeof eventData === "string") {
-        normalized = {
-          slaAddress: arguments[0],
-          eventType: arguments[1],
-          description: arguments[2],
-          provider: arguments[3],
-          details: arguments[4],
-        };
-      }
+      const normalized = eventData || {};
+      const details = normalized.details ?? null;
 
       const event = {
         id: this.nextId(dbData, "events"),
@@ -336,11 +324,9 @@ class JsonDb {
         event_type: normalized.eventType,
         event_description:
           normalized.description ||
-          (typeof normalized.details === "string"
-            ? normalized.details
-            : JSON.stringify(normalized.details || {})),
+          (typeof details === "string" ? details : JSON.stringify(details || {})),
         actor_address: normalized.provider || normalized.actor_address || null,
-        metadata: normalized.details || null,
+        metadata: details,
         event_timestamp: new Date().toISOString(),
         created_at: new Date().toISOString(),
       };

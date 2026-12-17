@@ -1,5 +1,31 @@
 import { ethers } from "ethers";
 
+const TARGET_CHAIN_ID = Number(import.meta.env.VITE_CHAIN_ID || 1337);
+const CHAIN_NAME = import.meta.env.VITE_CHAIN_NAME || "Local Ganache";
+const CHAIN_RPC_URL = import.meta.env.VITE_RPC_URL || "http://127.0.0.1:7545";
+const BLOCK_EXPLORER_URL = import.meta.env.VITE_BLOCK_EXPLORER_URL || "";
+
+/**
+ * Local development chains (Hardhat/Ganache) do not support ENS. Ethers v6
+ * tries to resolve ENS names on unknown networks, so we disable it explicitly.
+ */
+const disableEnsOnLocalNetworks = (provider, network) => {
+  const isLocal = network.chainId === 31337n || network.chainId === 1337n;
+  if (!isLocal) {
+    return;
+  }
+
+  try {
+    Object.defineProperty(provider, "_network", {
+      value: { ...network, ensAddress: null },
+      writable: true,
+    });
+    provider.resolveName = async (name) => name;
+  } catch {
+    // Best effort only; the provider still works without this override.
+  }
+};
+
 class WalletService {
   constructor() {
     this.provider = null;
@@ -8,128 +34,106 @@ class WalletService {
     this.chainId = null;
   }
 
-  /**
-   * Check if MetaMask/Web3 wallet is available
-   */
   isWalletAvailable() {
     return typeof window !== "undefined" && window.ethereum !== undefined;
   }
 
-  /**
-   * Initialize Web3 provider with ENS disabled for local networks
-   */
   async initializeProvider() {
     if (!this.isWalletAvailable()) {
-      throw new Error(
-        "MetaMask or another Web3 wallet is required. Please install it to continue.",
-      );
+      throw new Error("MetaMask or another Web3 wallet is required. Please install it to continue.");
     }
 
-    try {
-      this.provider = new ethers.BrowserProvider(window.ethereum);
-      
-      // Disable ENS resolution on local networks (Hardhat doesn't support ENS)
-      const network = await this.provider.getNetwork();
-      if (network.chainId === 31337n || network.name === "unknown" || network.name === "hardhat") {
-        // Override the _network property to disable ENS
-        Object.defineProperty(this.provider, "_network", {
-          value: { ...network, ensAddress: null },
-          writable: true,
-        });
-        
-        // Also override resolveName to prevent any ENS resolution attempts
-        this.provider.resolveName = async (name) => {
-          if (name && (name.endsWith(".eth") || name.includes(".reverse"))) {
-            return null;
-          }
-          return name;
-        };
-      }
-      
-      return this.provider;
-    } catch (error) {
-      console.error("Failed to initialize provider:", error);
-      throw error;
-    }
+    this.provider = new ethers.BrowserProvider(window.ethereum);
+    const network = await this.provider.getNetwork();
+    disableEnsOnLocalNetworks(this.provider, network);
+    this.chainId = Number(network.chainId);
+    return this.provider;
   }
 
   /**
-   * Request wallet account access
+   * Ensures the wallet is connected to the network configured via VITE_CHAIN_ID.
+   * Prompts MetaMask to switch networks, or to add the network if it is unknown.
    */
+  async ensureNetwork() {
+    if (!this.isWalletAvailable()) {
+      throw new Error("MetaMask is not installed");
+    }
+
+    const currentChainId = Number(await window.ethereum.request({ method: "eth_chainId" }));
+    if (currentChainId === TARGET_CHAIN_ID) {
+      return;
+    }
+
+    const hexChainId = `0x${TARGET_CHAIN_ID.toString(16)}`;
+
+    try {
+      await window.ethereum.request({
+        method: "wallet_switchEthereumChain",
+        params: [{ chainId: hexChainId }],
+      });
+    } catch (error) {
+      if (error.code !== 4902) {
+        throw new Error(
+          `Please switch your wallet to ${CHAIN_NAME} (chain id ${TARGET_CHAIN_ID}).`,
+        );
+      }
+
+      await window.ethereum.request({
+        method: "wallet_addEthereumChain",
+        params: [
+          {
+            chainId: hexChainId,
+            chainName: CHAIN_NAME,
+            rpcUrls: [CHAIN_RPC_URL],
+            nativeCurrency: { name: "ETH", symbol: "ETH", decimals: 18 },
+            blockExplorerUrls: BLOCK_EXPLORER_URL ? [BLOCK_EXPLORER_URL] : [],
+          },
+        ],
+      });
+    }
+
+    await this.initializeProvider();
+  }
+
   async requestAccount() {
     if (!this.isWalletAvailable()) {
       throw new Error("MetaMask is not installed");
     }
 
-    try {
-      const accounts = await window.ethereum.request({
-        method: "eth_requestAccounts",
-      });
-
-      if (!accounts || accounts.length === 0) {
-        throw new Error("No accounts found in wallet");
-      }
-
-      this.account = accounts[0];
-      await this.initializeProvider();
-      this.signer = await this.provider.getSigner();
-      this.chainId = (await this.provider.getNetwork()).chainId;
-
-      return {
-        account: this.account,
-        chainId: this.chainId,
-        provider: this.provider,
-      };
-    } catch (error) {
-      console.error("Failed to request account:", error);
-      throw error;
+    const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
+    if (!accounts || accounts.length === 0) {
+      throw new Error("No accounts found in wallet");
     }
+
+    this.account = accounts[0];
+    await this.initializeProvider();
+    this.signer = await this.provider.getSigner();
+
+    return { account: this.account, chainId: this.chainId, provider: this.provider };
   }
 
-  /**
-   * Get current account without requesting access
-   */
   async getAccount() {
     if (!this.isWalletAvailable()) {
       return null;
     }
 
     try {
-      const accounts = await window.ethereum.request({
-        method: "eth_accounts",
-      });
-
-      if (accounts && accounts.length > 0) {
-        this.account = accounts[0];
-        return this.account;
-      }
-      return null;
-    } catch (error) {
-      console.error("Failed to get account:", error);
+      const accounts = await window.ethereum.request({ method: "eth_accounts" });
+      this.account = accounts?.[0] || null;
+      return this.account;
+    } catch {
       return null;
     }
   }
 
-  /**
-   * Get account balance in ETH
-   */
   async getBalance(account) {
     if (!this.provider) {
       await this.initializeProvider();
     }
-
-    try {
-      const balance = await this.provider.getBalance(account);
-      return ethers.formatEther(balance);
-    } catch (error) {
-      console.error("Failed to get balance:", error);
-      throw error;
-    }
+    const balance = await this.provider.getBalance(account);
+    return ethers.formatEther(balance);
   }
 
-  /**
-   * Get signer instance
-   */
   async getSigner() {
     if (!this.signer) {
       await this.requestAccount();
@@ -142,44 +146,22 @@ class WalletService {
     return signer.signMessage(message);
   }
 
-  /**
-   * Listen to account changes
-   */
   onAccountsChanged(callback) {
-    if (!this.isWalletAvailable()) {
-      return;
-    }
-
+    if (!this.isWalletAvailable()) return;
     window.ethereum.on("accountsChanged", (accounts) => {
-      if (accounts.length > 0) {
-        this.account = accounts[0];
-        callback(accounts[0]);
-      } else {
-        this.account = null;
-        callback(null);
-      }
+      this.account = accounts[0] || null;
+      callback(this.account);
     });
   }
 
-  /**
-   * Listen to chain/network changes
-   */
   onChainChanged(callback) {
-    if (!this.isWalletAvailable()) {
-      return;
-    }
-
+    if (!this.isWalletAvailable()) return;
     window.ethereum.on("chainChanged", (chainId) => {
-      this.chainId = parseInt(chainId, 16);
+      this.chainId = Number.parseInt(chainId, 16);
       callback(this.chainId);
-      // Reload page on network change
-      window.location.reload();
     });
   }
 
-  /**
-   * Disconnect wallet
-   */
   disconnect() {
     this.provider = null;
     this.signer = null;
@@ -187,9 +169,6 @@ class WalletService {
     this.chainId = null;
   }
 
-  /**
-   * Get checksummed address (standard format)
-   */
   getChecksumAddress(address) {
     try {
       return ethers.getAddress(address);
@@ -198,19 +177,10 @@ class WalletService {
     }
   }
 
-  /**
-   * Verify if address is valid
-   */
   isValidAddress(address) {
-    try {
-      ethers.getAddress(address);
-      return true;
-    } catch {
-      return false;
-    }
+    return ethers.isAddress(address);
   }
 }
 
-// Export singleton instance
 const walletService = new WalletService();
 export default walletService;

@@ -6,82 +6,56 @@ const useAuthStore = create(
     (set) => ({
       user: null,
       isAuthenticated: false,
-      role: null, // 'admin', 'client', 'provider'
+      role: null, // 'admin' | 'client' | 'provider'
+      identity: null, // 'administrator' | 'customer' | 'company' | 'company-customer'
       token: null,
-      walletAddress: null, // Ethereum wallet address
-      balance: null, // User's ETH balance
+      walletAddress: null,
+      balance: null,
       isWalletConnected: false,
 
-      // Traditional email/password login
-      login: (userData, userRole, authToken) =>
-        set({
-          user: userData,
-          isAuthenticated: true,
-          role: userRole,
-          token: authToken,
-          walletAddress: userData.walletAddress || null,
-        }),
-
-      // Web3 wallet login
       loginWithWallet: (walletAddress, derivedRole, userData = {}) =>
         set({
-          walletAddress: walletAddress,
+          walletAddress,
           isWalletConnected: true,
           isAuthenticated: true,
           role: derivedRole,
+          identity: userData.identity || null,
+          token: userData.token || null,
+          balance: userData.balance ?? null,
           user: {
             id: walletAddress,
             address: walletAddress,
-            email: null,
-            name: walletAddress.slice(0, 6) + "..." + walletAddress.slice(-4),
+            name: `${walletAddress.slice(0, 6)}...${walletAddress.slice(-4)}`,
             ...userData,
           },
-          token: userData.token || `wallet_${walletAddress}`,
         }),
 
-      // Update wallet info
       setWalletInfo: (walletAddress, balance) =>
-        set({
-          walletAddress,
-          balance,
-          isWalletConnected: true,
-        }),
+        set({ walletAddress, balance, isWalletConnected: true }),
 
-      // Update balance
       setBalance: (balance) => set({ balance }),
 
-      // Update role (if contract analysis determines different role)
       setRole: (role) => set({ role }),
 
-      // Update user data
       updateUser: (userData) =>
-        set((state) => ({
-          user: { ...state.user, ...userData },
-        })),
+        set((state) => ({ user: { ...state.user, ...userData } })),
 
-      // Disconnect wallet
       disconnectWallet: () =>
-        set({
-          walletAddress: null,
-          isWalletConnected: false,
-          balance: null,
-        }),
+        set({ walletAddress: null, isWalletConnected: false, balance: null }),
 
-      // Full logout
       logout: () =>
         set({
           user: null,
           isAuthenticated: false,
           role: null,
+          identity: null,
           token: null,
           walletAddress: null,
           balance: null,
           isWalletConnected: false,
         }),
     }),
-    {
-      name: "auth-storage",
-    },
+    { name: "auth-storage" },
   ),
 );
 

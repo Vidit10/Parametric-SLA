@@ -1,72 +1,80 @@
-%% Mermaid Diagrams for Parametric SLA DApp
+# Mermaid Diagrams
 
-%% 1. State Machine Diagram
-```
+## 1. State machine
+
+```mermaid
 stateDiagram-v2
     [*] --> CREATED
-    CREATED --> FUNDED: Client/Provider deposit
-    FUNDED --> ACTIVE: SLA activated
-    ACTIVE --> BREACHED: Breach detected
-    ACTIVE --> SUCCESS: SLA completed
-    BREACHED --> SETTLED: settleSLABreach()
-    SUCCESS --> SETTLED: settleSLASuccess()
-    SETTLED --> [*]
+    CREATED --> FUNDED: client or provider deposits
+    FUNDED --> ACTIVE: both parties funded
+    CREATED --> DECLINED: provider declines (client refunded)
+    FUNDED --> DECLINED: provider declines (client refunded)
+    ACTIVE --> BREACHED: 3 consecutive breaches
+    ACTIVE --> SUCCESS: SLA period elapsed
+    ACTIVE --> DISPUTED: party opens dispute
+    DISPUTED --> RESOLVED: arbitrator resolves
+    BREACHED --> [*]
+    SUCCESS --> [*]
+    RESOLVED --> [*]
+    DECLINED --> [*]
 ```
 
-%% 2. Component Interaction Diagram
-```
+## 2. Component interaction
+
+```mermaid
 sequenceDiagram
     participant User
     participant Frontend
-    participant SmartContract
-    participant Oracle
-    participant DataAPI
-
-    User->>Frontend: Create/Accept SLA
-    Frontend->>SmartContract: Call createSLA/acceptSLA
-    Oracle->>SmartContract: updateMetric()
-    Oracle->>DataAPI: Fetch metrics
-    SmartContract-->>Frontend: Emit events (status/metrics)
-    Frontend-->>User: Real-time updates
-```
-
-%% 3. Workflow Sequence Diagram
-```
-sequenceDiagram
-    participant Client
-    participant Provider
-    participant Oracle
+    participant Backend
     participant Contract
-    participant UI
+    participant Oracle
 
-    Client->>UI: Create SLA
-    UI->>Contract: createSLA()
-    Provider->>UI: Accept/Decline
-    UI->>Contract: acceptSLA()/declineSLA()
-    Client->>Contract: depositClientFunds()
-    Provider->>Contract: depositProviderStake()
-    Oracle->>Contract: updateMetric()
-    Contract->>UI: Emit status/metric events
-    Contract->>UI: Breach/Success event
-    UI->>Contract: settleSLABreach()/settleSLASuccess()
-    Contract->>Client: Distribute funds
-    Contract->>Provider: Distribute funds
+    User->>Frontend: Connect wallet and sign login message
+    Frontend->>Backend: POST /api/auth/wallet-login
+    Backend-->>Frontend: JWT token
+    User->>Frontend: Create SLA
+    Frontend->>Contract: SLAFactory.createSLA(...)
+    Frontend->>Contract: SLAContract.depositClientFunds()
+    Frontend->>Backend: POST /api/sla
+    User->>Frontend: Provider accepts
+    Frontend->>Contract: SLAContract.depositProviderStake()
+    Oracle->>Contract: updateMetric(value)
+    Contract-->>Backend: MetricUpdated event
+    Backend-->>Frontend: WebSocket METRIC_UPDATE
+    Contract-->>User: Settlement payout on breach or success
 ```
 
-%% 4. Real-Time Update Flow
-```
+## 3. Oracle loop
+
+```mermaid
 flowchart TD
-    Oracle[Oracle Service] -- Metric Update --> SmartContract
-    SmartContract -- Event --> BackendWS[WebSocket Server]
-    BackendWS -- Broadcast --> FrontendWS[WebSocket Client]
-    FrontendWS -- Update --> UI[React UI]
+    A[Oracle tick] --> B[Read deployed SLAs from factory]
+    B --> C{Status ACTIVE?}
+    C -- yes --> D[Submit metric reading]
+    D --> E[Record metric in database]
+    C -- no --> F[Skip]
+    G[Deadline tick] --> H{Period elapsed?}
+    H -- yes --> I[checkDeadline settlement]
+    H -- no --> F
 ```
 
-%% 5. Database Interaction
+## 4. Real-time update flow
+
+```mermaid
+flowchart LR
+    Oracle[Oracle service] --> Contract[SLAContract]
+    Contract --> Events[Contract events]
+    Events --> Backend[Backend WebSocket server]
+    Backend --> UI[React frontend]
 ```
+
+## 5. Data storage
+
+```mermaid
 flowchart TD
-    Backend -- Store Metric --> DB[(PostgreSQL)]
-    Backend -- Store Event --> DB
-    Backend -- Query SLAs --> DB
-    Backend -- Query Metrics --> DB
+    Backend[Backend] --> DB[(backend/data/db.json)]
+    DB --> SLAs[sla_records]
+    DB --> Metrics[metrics_data]
+    DB --> Events[sla_events]
+    DB --> Devices[esp32_devices]
 ```

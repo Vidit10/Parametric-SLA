@@ -1,35 +1,28 @@
+import "dotenv/config";
 import Oracle from "./oracle.js";
 import logger from "./logger.js";
 
 /**
- * Main entry point for the Oracle service
+ * Entry point for the standalone oracle process.
+ * The REST API / WebSocket server is started separately with `npm run server`.
  */
 async function main() {
   try {
-    logger.info("═══════════════════════════════════════");
-    logger.info("  Parametric SLA DApp - Oracle Service");
-    logger.info("═══════════════════════════════════════");
+    logger.info("Parametric SLA - Oracle service starting");
 
-    // Start Oracle
     await Oracle.start();
 
-    // Handle graceful shutdown
-    process.on("SIGTERM", async () => {
-      logger.info("SIGTERM received...");
+    const shutdown = async (signal) => {
+      logger.info(`${signal} received, stopping oracle`);
       await Oracle.stop();
       process.exit(0);
-    });
+    };
 
-    process.on("SIGINT", async () => {
-      logger.info("SIGINT received...");
-      await Oracle.stop();
-      process.exit(0);
-    });
+    process.on("SIGTERM", () => shutdown("SIGTERM"));
+    process.on("SIGINT", () => shutdown("SIGINT"));
 
-    // Log status every 60 seconds
     setInterval(() => {
-      const status = Oracle.getStatus();
-      logger.info(`Oracle Status: ${JSON.stringify(status)}`);
+      logger.info(`Oracle status: ${JSON.stringify(Oracle.getStatus())}`);
     }, 60000);
 
     logger.info("Oracle is running. Press Ctrl+C to stop.");

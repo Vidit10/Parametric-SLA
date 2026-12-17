@@ -1,14 +1,13 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Box,
+  Button,
   Card,
   CardContent,
   CardHeader,
-  Grid,
-  Typography,
-  CircularProgress,
-  Alert,
   Chip,
+  Container,
+  Grid,
   LinearProgress,
   Table,
   TableBody,
@@ -16,285 +15,118 @@ import {
   TableContainer,
   TableHead,
   TableRow,
-  Paper,
+  Typography,
 } from "@mui/material";
-import { useParams } from "react-router-dom";
-import TrendingUpIcon from "@mui/icons-material/TrendingUp";
-import TrendingDownIcon from "@mui/icons-material/TrendingDown";
-import AssignmentIcon from "@mui/icons-material/Assignment";
+import { useParams, useNavigate } from "react-router-dom";
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import { useWebSocket } from "../hooks/useWebSocket";
 import useAuthStore from "../store/authStore";
+import apiService from "../services/apiService";
+import { formatDateTime } from "../utils/helpers";
+import PageHeader from "../components/PageHeader";
+import StatCard from "../components/StatCard";
+import StatusChip from "../components/StatusChip";
+import LifecycleStepper from "../components/LifecycleStepper";
+import EmptyState from "../components/EmptyState";
+import ErrorState from "../components/ErrorState";
+import { StatRowSkeleton, TableSkeleton } from "../components/LoadingState";
+import { tokens } from "../theme";
 
-const createRandomMetricValue = (threshold) => {
-  const minValue = Math.max(1, Math.floor(threshold * 0.75));
-  const maxValue = Math.ceil(threshold * 1.25);
-  return Math.floor(Math.random() * (maxValue - minValue + 1)) + minValue;
+const toMetricRow = (metric, threshold) => {
+  const value = Number(metric.metric_value ?? metric.value ?? 0);
+  const passes =
+    typeof metric.passes_threshold === "boolean" ? metric.passes_threshold : value >= Number(threshold);
+
+  return {
+    id: metric.id ?? `${metric.metric_timestamp || metric.timestamp}-${value}`,
+    timestamp: metric.metric_timestamp || metric.timestamp,
+    value,
+    status: passes ? "PASS" : "FAIL",
+  };
 };
 
 export default function SLAMetrics() {
   const { slaAddress } = useParams();
+  const navigate = useNavigate();
   const { token } = useAuthStore();
-  const [slaData, setSLAData] = useState(null);
+  const [slaData, setSlaData] = useState(null);
   const [metrics, setMetrics] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [sampleMode, setSampleMode] = useState(true);
-  const wsHookRef = useRef(null);
-  const fallbackBaseTimeRef = useRef(Date.now());
 
-  // Initialize WebSocket
-  const ws = useWebSocket("ws://localhost:3001");
-  wsHookRef.current = ws;
+  const ws = useWebSocket();
 
-  useEffect(() => {
-    loadSLAMetrics();
-    
-    // Subscribe to SLA via WebSocket for real-time updates
-    if (ws.isConnected()) {
-      ws.subscribeToSLA(slaAddress, localStorage.getItem("userId") || "user");
+  const loadSLAMetrics = useCallback(async () => {
+    if (!token || !slaAddress) {
+      setLoading(false);
+      return;
     }
 
-    // Listen for real-time metric updates
-    const unsubscribe = ws.subscribe("METRIC_UPDATE", (message) => {
-      if (message.slaAddress === slaAddress) {
-        setMetrics(prev => [message.metric, ...prev].slice(0, 100));
-      }
-    });
-
-    // Listen for SLA status changes
-    const unsubscribeStatus = ws.subscribe("SLA_STATUS_CHANGED", (message) => {
-      if (message.slaAddress === slaAddress) {
-        setSLAData(prev => ({
-          ...prev,
-          status: message.newStatus,
-        }));
-      }
-    });
-
-    // Listen for breach alerts
-    const unsubscribeBreach = ws.subscribe("SLA_BREACH", (message) => {
-      if (message.slaAddress === slaAddress) {
-        setError(`⚠️ SLA BREACH: ${message.breachData.reason}`);
-      }
-    });
-
-    // Live sample updates so analytics keep changing over time
-    const interval = setInterval(() => {
-      if (!sampleMode) {
-        return;
-      }
-
-      setMetrics((prev) => {
-        if (!prev || prev.length === 0 || !slaData?.threshold) {
-          return prev;
-        }
-
-        const value = createRandomMetricValue(slaData.threshold);
-        const status = value <= slaData.threshold ? "PASS" : "FAIL";
-
-        const nextMetric = {
-          id: Date.now(),
-          timestamp: new Date(),
-          value,
-          status,
-        };
-
-        return [nextMetric, ...prev].slice(0, 100);
-      });
-    }, 3000);
-
-    return () => {
-      clearInterval(interval);
-      unsubscribe();
-      unsubscribeStatus();
-      unsubscribeBreach();
-      ws.unsubscribeFromSLA(slaAddress);
-    };
-  }, [slaAddress, ws, sampleMode, slaData?.threshold]);
-
-  const loadSLAMetrics = async () => {
     try {
       setLoading(true);
+      const [detailsResponse, metricsResponse] = await Promise.all([
+        apiService.getSLA(token, slaAddress),
+        apiService.getSLAMetrics(slaAddress, 100),
+      ]);
 
-      let loadedFromBackend = false;
+      const sla = detailsResponse.sla;
+      setSlaData({
+        address: sla.sla_address,
+        client: sla.client_address,
+        provider: sla.provider_address,
+        metric: sla.metric_name || "SLA metric",
+        threshold: Number(sla.threshold || 0),
+        payment: Number(sla.payment_amount || 0),
+        stake: Number(sla.provider_stake || 0),
+        status: sla.status || "CREATED",
+        createdAt: sla.created_at,
+      });
 
-      if (token && slaAddress) {
-        try {
-          const [detailsResponse, historyResponse] = await Promise.all([
-            fetch(`${import.meta.env.VITE_API_BASE_URL || "http://localhost:3001"}/api/sla/${slaAddress}`, {
-              headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${token}`,
-              },
-            }),
-            fetch(`${import.meta.env.VITE_API_BASE_URL || "http://localhost:3001"}/api/sla/${slaAddress}/history`, {
-              headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${token}`,
-              },
-            }),
-          ]);
-
-          if (detailsResponse.ok) {
-            const detailsData = await detailsResponse.json();
-            const historyData = historyResponse.ok ? await historyResponse.json() : { history: [] };
-
-            const sla = detailsData?.sla;
-            if (sla) {
-              const acceptedEvent = (historyData.history || []).find(
-                (item) => item.event === "PROVIDER_ACCEPTED" || item.event === "PROVIDER_FUNDED",
-              );
-
-              const backendMetrics = (sla.metrics || []).map((metric, idx) => ({
-                id: metric.id || idx + 1,
-                timestamp: metric.metric_timestamp || metric.timestamp || new Date().toISOString(),
-                value: Number(metric.metric_value ?? metric.value ?? 0),
-                status:
-                  typeof metric.passes_threshold === "boolean"
-                    ? metric.passes_threshold
-                      ? "PASS"
-                      : "FAIL"
-                    : Number(metric.metric_value ?? metric.value ?? 0) <= Number(sla.threshold)
-                      ? "PASS"
-                      : "FAIL",
-              }));
-
-              setSLAData({
-                id: sla.id,
-                address: sla.sla_address || slaAddress,
-                client: sla.client_address,
-                provider: sla.provider_address,
-                metric: sla.metric_name || "SLA Metric",
-                unit: sla.metric_unit || "units",
-                threshold: Number(sla.threshold || 0),
-                payment: Number(sla.payment_amount || 0),
-                stake: Number(sla.provider_stake || 0),
-                status: sla.status || "ACTIVE",
-                createdAt: sla.created_at || null,
-                acceptedAt: acceptedEvent?.timestamp || null,
-                successCriteria: `${sla.metric_name || "Metric"} must stay within threshold`,
-              });
-
-              setMetrics(backendMetrics);
-              setSampleMode(backendMetrics.length === 0);
-              loadedFromBackend = true;
-            }
-          }
-        } catch {
-          loadedFromBackend = false;
-        }
-      }
-
-      if (loadedFromBackend) {
-        setError(null);
-        return;
-      }
-
-      const baseTime = fallbackBaseTimeRef.current;
-
-      // Stable fallback SLA data (no drifting timestamps)
-      const mockSLA = {
-        id: 1,
-        address: slaAddress || "0x5555...",
-        client: "0xf39Fd...",
-        provider: "0x70997...",
-        metric: "API Response Time",
-        unit: "ms",
-        threshold: 200,
-        payment: 10,
-        stake: 5,
-        status: "ACTIVE",
-        createdAt: new Date(baseTime - 86400000),
-        acceptedAt: new Date(baseTime - 82800000),
-        successCriteria: "Average response time < 200ms",
-      };
-
-      // Fallback metrics data
-      const mockMetrics = [
-        {
-          id: 1,
-          timestamp: new Date(baseTime - 600000),
-          value: 150,
-          status: "PASS",
-        },
-        {
-          id: 2,
-          timestamp: new Date(baseTime - 540000),
-          value: 180,
-          status: "PASS",
-        },
-        {
-          id: 3,
-          timestamp: new Date(baseTime - 480000),
-          value: 195,
-          status: "PASS",
-        },
-        {
-          id: 4,
-          timestamp: new Date(baseTime - 420000),
-          value: 210,
-          status: "FAIL",
-        },
-        {
-          id: 5,
-          timestamp: new Date(baseTime - 360000),
-          value: 205,
-          status: "FAIL",
-        },
-        {
-          id: 6,
-          timestamp: new Date(baseTime - 300000),
-          value: 190,
-          status: "PASS",
-        },
-        {
-          id: 7,
-          timestamp: new Date(baseTime - 240000),
-          value: 175,
-          status: "PASS",
-        },
-        {
-          id: 8,
-          timestamp: new Date(baseTime - 180000),
-          value: 160,
-          status: "PASS",
-        },
-        {
-          id: 9,
-          timestamp: new Date(baseTime - 120000),
-          value: 185,
-          status: "PASS",
-        },
-        {
-          id: 10,
-          timestamp: new Date(baseTime - 60000),
-          value: 198,
-          status: "PASS",
-        },
-      ];
-
-      setSLAData(mockSLA);
-      setMetrics(mockMetrics);
-      setSampleMode(true);
+      setMetrics((metricsResponse.metrics || []).map((m) => toMetricRow(m, sla.threshold)));
       setError(null);
     } catch (err) {
-      console.error("Failed to load SLA metrics:", err);
-      setError("Failed to load SLA metrics");
+      setError(err.message || "Failed to load SLA metrics");
     } finally {
       setLoading(false);
     }
-  };
+  }, [slaAddress, token]);
 
-  const getStatusColor = (status) => {
-    return status === "PASS" ? "success" : "error";
-  };
+  useEffect(() => {
+    loadSLAMetrics();
+  }, [loadSLAMetrics]);
 
-  const calculateStats = () => {
-    if (!metrics.length) return { avg: 0, min: 0, max: 0, pass: 0, fail: 0 };
+  useEffect(() => {
+    if (!ws.connected || !slaAddress) {
+      return undefined;
+    }
 
+    ws.subscribeToSLA(slaAddress, slaData?.client || "user");
+
+    const unsubscribeMetric = ws.subscribe("METRIC_UPDATE", (message) => {
+      if (message.slaAddress === slaAddress && message.metric) {
+        setMetrics((prev) => [toMetricRow(message.metric, slaData?.threshold), ...prev].slice(0, 100));
+      }
+    });
+
+    const unsubscribeStatus = ws.subscribe("SLA_STATUS_CHANGED", (message) => {
+      if (message.slaAddress === slaAddress) {
+        setSlaData((prev) => (prev ? { ...prev, status: message.newStatus } : prev));
+      }
+    });
+
+    return () => {
+      unsubscribeMetric();
+      unsubscribeStatus();
+      ws.unsubscribeFromSLA(slaAddress);
+    };
+  }, [ws.connected, slaAddress, slaData?.client, slaData?.threshold, ws]);
+
+  const stats = useMemo(() => {
+    if (!metrics.length) {
+      return { avg: 0, min: 0, max: 0, pass: 0, fail: 0, compliance: 0 };
+    }
     const values = metrics.map((m) => m.value);
     const passCount = metrics.filter((m) => m.status === "PASS").length;
-
     return {
       avg: Math.round(values.reduce((a, b) => a + b, 0) / values.length),
       min: Math.min(...values),
@@ -303,223 +135,218 @@ export default function SLAMetrics() {
       fail: metrics.length - passCount,
       compliance: Math.round((passCount / metrics.length) * 100),
     };
-  };
-
-  if (loading) {
-    return (
-      <Box sx={{ display: "flex", justifyContent: "center", pt: 8 }}>
-        <CircularProgress />
-      </Box>
-    );
-  }
-
-  if (error) {
-    return <Alert severity="error">{error}</Alert>;
-  }
-
-  const stats = calculateStats();
+  }, [metrics]);
 
   return (
-    <Box sx={{ p: 3 }}>
-      {/* Header */}
-      <Box sx={{ mb: 4 }}>
-        <Typography variant="h4" sx={{ mb: 1 }}>
-          {slaData?.metric}
-        </Typography>
-        <Box sx={{ display: "flex", gap: 2, flexWrap: "wrap" }}>
-          <Chip
-            label={slaData?.status}
-            color={slaData?.status === "ACTIVE" ? "success" : "default"}
-            variant="outlined"
-          />
-          <Chip
-            icon={<AssignmentIcon />}
-            label={`Threshold: ${slaData?.threshold}${slaData?.unit}`}
-            variant="outlined"
-          />
-          {sampleMode && (
+    <Container maxWidth="lg" sx={{ py: { xs: 3, md: 4 }, px: { xs: 2, sm: 3 } }}>
+      <Button
+        size="small"
+        startIcon={<ArrowBackIcon />}
+        onClick={() => navigate("/sla-list")}
+        sx={{ mb: 1.5, px: 0 }}
+      >
+        Back to my SLAs
+      </Button>
+
+      <PageHeader
+        title={slaData?.metric || "SLA metrics"}
+        description={
+          slaData
+            ? `A reading passes when it is at or above ${slaData.threshold}. Three consecutive failing readings settle the SLA for the client.`
+            : undefined
+        }
+        actions={
+          <>
+            {slaData && <StatusChip status={slaData.status} size="medium" />}
             <Chip
-              label="Live Sample Mode"
-              color="info"
+              size="small"
               variant="outlined"
+              label={ws.connected ? "Live updates on" : "Live updates off"}
+              sx={{ alignSelf: "center" }}
             />
+            <Button variant="outlined" onClick={() => navigate(`/sla/${slaAddress}/settlement`)}>
+              Settlement
+            </Button>
+          </>
+        }
+      />
+
+      {error && <ErrorState message={error} onRetry={loadSLAMetrics} />}
+
+      {loading ? (
+        <>
+          <StatRowSkeleton />
+          <TableSkeleton rows={6} />
+        </>
+      ) : (
+        <>
+          {slaData && (
+            <Card sx={{ mb: 3 }}>
+              <CardContent>
+                <LifecycleStepper status={slaData.status} />
+              </CardContent>
+            </Card>
           )}
-        </Box>
-      </Box>
 
-      {/* Key Stats */}
-      <Grid container spacing={2} sx={{ mb: 4 }}>
-        <Grid item xs={12} sm={6} md={3}>
-          <Card>
-            <CardContent sx={{ textAlign: "center" }}>
-              <Typography color="textSecondary" variant="body2">
-                Average
-              </Typography>
-              <Typography variant="h5" sx={{ mt: 1 }}>
-                {stats.avg}
-              </Typography>
-              <Typography color="textSecondary" variant="caption">
-                {slaData?.unit}
-              </Typography>
-            </CardContent>
-          </Card>
-        </Grid>
-
-        <Grid item xs={12} sm={6} md={3}>
-          <Card>
-            <CardContent sx={{ textAlign: "center" }}>
-              <Typography color="textSecondary" variant="body2">
-                Min / Max
-              </Typography>
-              <Typography variant="h5" sx={{ mt: 1 }}>
-                {stats.min} / {stats.max}
-              </Typography>
-              <Typography color="textSecondary" variant="caption">
-                {slaData?.unit}
-              </Typography>
-            </CardContent>
-          </Card>
-        </Grid>
-
-        <Grid item xs={12} sm={6} md={3}>
-          <Card>
-            <CardContent sx={{ textAlign: "center" }}>
-              <Typography color="textSecondary" variant="body2">
-                Pass Rate
-              </Typography>
-              <Typography
-                variant="h5"
-                sx={{ mt: 1, color: "success.main", fontWeight: 700 }}
-              >
-                {stats.compliance}%
-              </Typography>
-              <LinearProgress
-                variant="determinate"
-                value={stats.compliance}
-                sx={{ mt: 1 }}
-              />
-            </CardContent>
-          </Card>
-        </Grid>
-
-        <Grid item xs={12} sm={6} md={3}>
-          <Card>
-            <CardContent sx={{ textAlign: "center" }}>
-              <Typography color="textSecondary" variant="body2">
-                Status
-              </Typography>
-              <Box sx={{ mt: 2 }}>
-                <Typography
-                  variant="body2"
-                  sx={{ color: "success.main", fontWeight: 700 }}
-                >
-                  {stats.pass} Pass
-                </Typography>
-                <Typography
-                  variant="body2"
-                  sx={{ color: "error.main", fontWeight: 700 }}
-                >
-                  {stats.fail} Fail
-                </Typography>
-              </Box>
-            </CardContent>
-          </Card>
-        </Grid>
-      </Grid>
-
-      {/* SLA Details */}
-      <Card sx={{ mb: 4 }}>
-        <CardHeader title="SLA Details" />
-        <CardContent>
-          <Grid container spacing={2}>
-            <Grid item xs={12} sm={6}>
-              <Typography variant="body2" color="textSecondary">
-                <strong>Success Criteria:</strong> {slaData?.successCriteria}
-              </Typography>
-              <Typography variant="body2" color="textSecondary" sx={{ mt: 1 }}>
-                <strong>Payment:</strong> {slaData?.payment} ETH
-              </Typography>
-              <Typography variant="body2" color="textSecondary" sx={{ mt: 1 }}>
-                <strong>Provider Stake:</strong> {slaData?.stake} ETH
-              </Typography>
+          <Grid container spacing={2} sx={{ mb: 3 }}>
+            <Grid item xs={12} sm={6} md={3}>
+              <StatCard label="Average reading" value={stats.avg} />
             </Grid>
-            <Grid item xs={12} sm={6}>
-              <Typography variant="body2" color="textSecondary">
-                <strong>Created:</strong>{" "}
-                {slaData?.createdAt ? new Date(slaData.createdAt).toLocaleString() : "N/A"}
-              </Typography>
-              <Typography variant="body2" color="textSecondary" sx={{ mt: 1 }}>
-                <strong>Accepted:</strong>{" "}
-                {slaData?.acceptedAt ? new Date(slaData.acceptedAt).toLocaleString() : "Not accepted yet"}
-              </Typography>
+            <Grid item xs={12} sm={6} md={3}>
+              <StatCard label="Min / max" value={`${stats.min} / ${stats.max}`} />
+            </Grid>
+            <Grid item xs={12} sm={6} md={3}>
+              <Card sx={{ height: "100%" }}>
+                <CardContent>
+                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                    Pass rate
+                  </Typography>
+                  <Typography variant="h5" sx={{ mt: 0.25, mb: 1 }}>
+                    {stats.compliance}%
+                  </Typography>
+                  <LinearProgress
+                    variant="determinate"
+                    value={stats.compliance}
+                    color={stats.compliance >= 80 ? "success" : "warning"}
+                  />
+                </CardContent>
+              </Card>
+            </Grid>
+            <Grid item xs={12} sm={6} md={3}>
+              <StatCard
+                label="Readings"
+                value={metrics.length}
+                hint={`${stats.pass} pass · ${stats.fail} fail`}
+              />
             </Grid>
           </Grid>
-        </CardContent>
-      </Card>
 
-      {/* Metrics History */}
-      <Card>
-        <CardHeader title="Recent Metrics" />
-        <TableContainer component={Paper} sx={{ boxShadow: "none" }}>
-          <Table>
-            <TableHead sx={{ backgroundColor: "#f5f5f5" }}>
-              <TableRow>
-                <TableCell>Timestamp</TableCell>
-                <TableCell align="right">Value</TableCell>
-                <TableCell align="center">Status</TableCell>
-                <TableCell align="right">Vs Threshold</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {metrics
-                .slice()
-                .reverse()
-                .map((metric) => (
-                  <TableRow key={metric.id}>
-                    <TableCell>
-                      {new Date(metric.timestamp).toLocaleTimeString()}
-                    </TableCell>
-                    <TableCell align="right">
+          <Grid container spacing={2} sx={{ mb: 3 }}>
+            <Grid item xs={12} md={6}>
+              <Card sx={{ height: "100%" }}>
+                <CardHeader title="Terms" />
+                <CardContent>
+                  <Grid container spacing={1.5}>
+                    <Grid item xs={6}>
+                      <Typography variant="caption" color="text.secondary">
+                        Threshold
+                      </Typography>
                       <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                        {metric.value} {slaData?.unit}
+                        {slaData?.threshold}
                       </Typography>
-                    </TableCell>
-                    <TableCell align="center">
-                      <Chip
-                        label={metric.status}
-                        size="small"
-                        color={getStatusColor(metric.status)}
-                        icon={
-                          metric.status === "PASS" ? (
-                            <TrendingDownIcon sx={{ fontSize: 16 }} />
-                          ) : (
-                            <TrendingUpIcon sx={{ fontSize: 16 }} />
-                          )
-                        }
-                      />
-                    </TableCell>
-                    <TableCell align="right">
-                      <Typography
-                        variant="body2"
-                        sx={{
-                          color:
-                            metric.value <= slaData?.threshold
-                              ? "success.main"
-                              : "error.main",
-                          fontWeight: 600,
-                        }}
-                      >
-                        {metric.value <= slaData?.threshold
-                          ? "✓ OK"
-                          : `✕ ${metric.value - slaData?.threshold} over`}
+                    </Grid>
+                    <Grid item xs={6}>
+                      <Typography variant="caption" color="text.secondary">
+                        Created
                       </Typography>
-                    </TableCell>
-                  </TableRow>
-                ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      </Card>
-    </Box>
+                      <Typography variant="body2">{formatDateTime(slaData?.createdAt)}</Typography>
+                    </Grid>
+                    <Grid item xs={6}>
+                      <Typography variant="caption" color="text.secondary">
+                        Client payment
+                      </Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                        {slaData?.payment} ETH
+                      </Typography>
+                    </Grid>
+                    <Grid item xs={6}>
+                      <Typography variant="caption" color="text.secondary">
+                        Provider stake
+                      </Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                        {slaData?.stake} ETH
+                      </Typography>
+                    </Grid>
+                  </Grid>
+                </CardContent>
+              </Card>
+            </Grid>
+            <Grid item xs={12} md={6}>
+              <Card sx={{ height: "100%" }}>
+                <CardHeader title="Parties" />
+                <CardContent>
+                  <Typography variant="caption" color="text.secondary">
+                    Client
+                  </Typography>
+                  <Typography variant="body2" className="mono" sx={{ wordBreak: "break-all", mb: 1.5 }}>
+                    {slaData?.client}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    Provider
+                  </Typography>
+                  <Typography variant="body2" className="mono" sx={{ wordBreak: "break-all" }}>
+                    {slaData?.provider}
+                  </Typography>
+                </CardContent>
+              </Card>
+            </Grid>
+          </Grid>
+
+          <Card>
+            <CardHeader title="Recent readings" subheader="Newest first" />
+            {metrics.length === 0 ? (
+              <CardContent>
+                <EmptyState
+                  title="No readings yet"
+                  description="The oracle submits a reading on every interval while the SLA is active. Readings appear here as soon as they are recorded."
+                />
+              </CardContent>
+            ) : (
+              <TableContainer sx={{ overflowX: "auto" }}>
+                <Table>
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>Timestamp</TableCell>
+                      <TableCell align="right">Value</TableCell>
+                      <TableCell align="center">Result</TableCell>
+                      <TableCell align="right">Vs threshold</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {metrics.map((metric) => (
+                      <TableRow key={metric.id} hover>
+                        <TableCell>{formatDateTime(metric.timestamp)}</TableCell>
+                        <TableCell align="right" sx={{ fontWeight: 600 }}>
+                          {metric.value}
+                        </TableCell>
+                        <TableCell align="center">
+                          <Box
+                            component="span"
+                            sx={{
+                              display: "inline-flex",
+                              px: 1,
+                              py: 0.25,
+                              borderRadius: "999px",
+                              fontSize: "0.75rem",
+                              fontWeight: 600,
+                              backgroundColor:
+                                metric.status === "PASS" ? tokens.color.successSoft : tokens.color.errorSoft,
+                              color: metric.status === "PASS" ? tokens.color.success : tokens.color.error,
+                            }}
+                          >
+                            {metric.status === "PASS" ? "Pass" : "Fail"}
+                          </Box>
+                        </TableCell>
+                        <TableCell
+                          align="right"
+                          sx={{
+                            color: metric.status === "PASS" ? tokens.color.success : tokens.color.error,
+                            fontWeight: 600,
+                          }}
+                        >
+                          {metric.status === "PASS"
+                            ? "OK"
+                            : `${slaData?.threshold - metric.value} below threshold`}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            )}
+          </Card>
+        </>
+      )}
+    </Container>
   );
 }

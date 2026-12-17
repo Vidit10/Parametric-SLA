@@ -1,25 +1,20 @@
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Box,
-  Container,
-  Grid,
   Card,
   CardContent,
-  Typography,
-  Button,
+  CardHeader,
+  Container,
+  Grid,
   Table,
   TableBody,
   TableCell,
   TableContainer,
   TableHead,
   TableRow,
-  Paper,
-  Chip,
-  styled,
+  Typography,
 } from "@mui/material";
 import {
-  BarChart,
-  Bar,
   LineChart,
   Line,
   XAxis,
@@ -29,308 +24,235 @@ import {
   Legend,
   ResponsiveContainer,
 } from "recharts";
-import TrendingUpIcon from "@mui/icons-material/TrendingUp";
-import AssignmentIcon from "@mui/icons-material/Assignment";
-import PeopleIcon from "@mui/icons-material/People";
-import WarningIcon from "@mui/icons-material/Warning";
+import AssignmentOutlinedIcon from "@mui/icons-material/AssignmentOutlined";
+import TimelineOutlinedIcon from "@mui/icons-material/TimelineOutlined";
+import PeopleOutlineIcon from "@mui/icons-material/PeopleOutline";
+import WarningAmberOutlinedIcon from "@mui/icons-material/WarningAmberOutlined";
+import apiService from "../services/apiService";
+import useAuthStore from "../store/authStore";
+import { formatAddress, formatDateTime } from "../utils/helpers";
+import PageHeader from "../components/PageHeader";
+import StatCard from "../components/StatCard";
+import StatusChip from "../components/StatusChip";
+import EmptyState from "../components/EmptyState";
+import ErrorState from "../components/ErrorState";
+import { StatRowSkeleton, TableSkeleton } from "../components/LoadingState";
 
-const StyledCard = styled(Card)(({ theme }) => ({
-  borderRadius: "12px",
-  boxShadow: "0 4px 12px rgba(0, 0, 0, 0.08)",
-  transition: "all 0.3s ease",
-  "&:hover": {
-    boxShadow: "0 8px 24px rgba(0, 0, 0, 0.12)",
-    transform: "translateY(-4px)",
-  },
-}));
+const monthKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
 
-const StatCard = styled(Card)(({ theme, color = "primary" }) => ({
-  borderRadius: "12px",
-  background: `linear-gradient(135deg, ${theme.palette[color].light} 0%, ${theme.palette[color].main} 100%)`,
-  color: "white",
-  boxShadow: "0 4px 12px rgba(0, 0, 0, 0.1)",
-  "& .icon": {
-    fontSize: "32px",
-    marginBottom: "8px",
-    opacity: 0.8,
-  },
-}));
+export default function AdminDashboard() {
+  const { token } = useAuthStore();
+  const [slas, setSLAs] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
-const mockChartData = [
-  { month: "Jan", slas: 12, breaches: 2, completed: 10 },
-  { month: "Feb", slas: 19, breaches: 1, completed: 18 },
-  { month: "Mar", slas: 15, breaches: 3, completed: 12 },
-  { month: "Apr", slas: 25, breaches: 2, completed: 23 },
-  { month: "May", slas: 22, breaches: 1, completed: 21 },
-  { month: "Jun", slas: 30, breaches: 2, completed: 28 },
-];
+  const load = useCallback(async () => {
+    if (!token) {
+      setLoading(false);
+      return;
+    }
+    try {
+      setLoading(true);
+      const result = await apiService.getAllSLAs(token);
+      setSLAs(result.slas || []);
+      setError(null);
+    } catch (err) {
+      setError(err.message || "Failed to load SLAs");
+    } finally {
+      setLoading(false);
+    }
+  }, [token]);
 
-const mockSLAData = [
-  {
-    id: 1,
-    metric: "Uptime",
-    client: "Client A",
-    provider: "Provider X",
-    status: "active",
-    value: "99%",
-    threshold: "95%",
-  },
-  {
-    id: 2,
-    metric: "Temperature",
-    client: "Client B",
-    provider: "Provider Y",
-    status: "breached",
-    value: "35°C",
-    threshold: "30°C",
-  },
-  {
-    id: 3,
-    metric: "Latency",
-    client: "Client C",
-    provider: "Provider Z",
-    status: "active",
-    value: "45ms",
-    threshold: "50ms",
-  },
-  {
-    id: 4,
-    metric: "Uptime",
-    client: "Client D",
-    provider: "Provider A",
-    status: "success",
-    value: "99.5%",
-    threshold: "95%",
-  },
-  {
-    id: 5,
-    metric: "Availability",
-    client: "Client E",
-    provider: "Provider B",
-    status: "active",
-    value: "98%",
-    threshold: "95%",
-  },
-];
+  useEffect(() => {
+    load();
+  }, [load]);
 
-function AdminDashboard() {
-  const stats = [
-    {
-      title: "Total SLAs",
-      value: "127",
-      icon: <AssignmentIcon className="icon" />,
-      color: "primary",
-      change: "+12% from last month",
-    },
-    {
-      title: "Active Agreements",
-      value: "89",
-      icon: <TrendingUpIcon className="icon" />,
-      color: "success",
-      change: "+5 this week",
-    },
-    {
-      title: "Total Users",
-      value: "456",
-      icon: <PeopleIcon className="icon" />,
-      color: "info",
-      change: "+23 new users",
-    },
-    {
-      title: "Breaches Detected",
-      value: "8",
-      icon: <WarningIcon className="icon" />,
-      color: "error",
-      change: "-1 from last month",
-    },
-  ];
+  const stats = useMemo(() => {
+    const countBy = (status) => slas.filter((s) => (s.status || "").toUpperCase() === status).length;
+    const active = countBy("ACTIVE");
+    const completed = countBy("SUCCESS");
+    const breached = countBy("BREACHED");
+    const pending = countBy("CREATED") + countBy("FUNDED");
+    const totalPool = slas.reduce(
+      (sum, s) => sum + Number(s.payment_amount || 0) + Number(s.provider_stake || 0),
+      0,
+    );
+    const participants = new Set();
+    slas.forEach((s) => {
+      if (s.client_address) participants.add(s.client_address.toLowerCase());
+      if (s.provider_address) participants.add(s.provider_address.toLowerCase());
+    });
+    return { active, completed, breached, pending, totalPool, participants: participants.size };
+  }, [slas]);
 
-  const getStatusColor = (status) => {
-    const colors = {
-      active: "success",
-      breached: "error",
-      success: "primary",
-      pending: "warning",
-    };
-    return colors[status] || "default";
-  };
+  const chartData = useMemo(() => {
+    const months = [];
+    const now = new Date();
+    for (let i = 5; i >= 0; i -= 1) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      months.push({
+        key: monthKey(d),
+        month: d.toLocaleString("en-US", { month: "short" }),
+        slas: 0,
+        completed: 0,
+        breaches: 0,
+      });
+    }
+    const byKey = new Map(months.map((m) => [m.key, m]));
+    slas.forEach((s) => {
+      const bucket = byKey.get(monthKey(new Date(s.created_at)));
+      if (!bucket) return;
+      bucket.slas += 1;
+      if ((s.status || "").toUpperCase() === "SUCCESS") bucket.completed += 1;
+      if ((s.status || "").toUpperCase() === "BREACHED") bucket.breaches += 1;
+    });
+    return months;
+  }, [slas]);
 
   return (
-    <Container maxWidth="lg" sx={{ py: 4 }}>
-      <Box sx={{ mb: 4 }}>
-        <Typography variant="h4" sx={{ fontWeight: 700, mb: 1 }}>
-          Admin Dashboard
-        </Typography>
-        <Typography variant="body2" color="textSecondary">
-          Real-time SLA management and analytics
-        </Typography>
-      </Box>
+    <Container maxWidth="lg" sx={{ py: { xs: 3, md: 4 }, px: { xs: 2, sm: 3 } }}>
+      <PageHeader
+        title="Admin overview"
+        description="Every SLA in the system, its escrow pool and its current state."
+      />
 
-      {/* Stats Cards */}
-      <Grid container spacing={3} sx={{ mb: 4 }}>
-        {stats.map((stat, index) => (
-          <Grid item xs={12} sm={6} md={3} key={index}>
-            <StatCard color={stat.color}>
-              <CardContent>
-                {stat.icon}
-                <Typography variant="h3" sx={{ fontWeight: 700, mb: 0.5 }}>
-                  {stat.value}
-                </Typography>
-                <Typography variant="body2" sx={{ mb: 1 }}>
-                  {stat.title}
-                </Typography>
-                <Typography variant="caption" sx={{ opacity: 0.9 }}>
-                  {stat.change}
-                </Typography>
-              </CardContent>
-            </StatCard>
+      {error && <ErrorState message={error} onRetry={load} />}
+
+      {loading ? (
+        <>
+          <StatRowSkeleton />
+          <TableSkeleton rows={6} />
+        </>
+      ) : (
+        <>
+          <Grid container spacing={2} sx={{ mb: 3 }}>
+            <Grid item xs={12} sm={6} md={3}>
+              <StatCard label="Total SLAs" value={slas.length} icon={<AssignmentOutlinedIcon />} />
+            </Grid>
+            <Grid item xs={12} sm={6} md={3}>
+              <StatCard label="Active agreements" value={stats.active} icon={<TimelineOutlinedIcon />} />
+            </Grid>
+            <Grid item xs={12} sm={6} md={3}>
+              <StatCard label="Participants" value={stats.participants} icon={<PeopleOutlineIcon />} />
+            </Grid>
+            <Grid item xs={12} sm={6} md={3}>
+              <StatCard label="Breaches detected" value={stats.breached} icon={<WarningAmberOutlinedIcon />} />
+            </Grid>
           </Grid>
-        ))}
-      </Grid>
 
-      {/* Charts Section */}
-      <Grid container spacing={3} sx={{ mb: 4 }}>
-        <Grid item xs={12} md={8}>
-          <StyledCard>
-            <CardContent>
-              <Typography variant="h6" sx={{ fontWeight: 600, mb: 2 }}>
-                SLA Trends (Last 6 Months)
-              </Typography>
-              <ResponsiveContainer width="100%" height={300}>
-                <LineChart data={mockChartData}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="month" />
-                  <YAxis />
-                  <Tooltip />
-                  <Legend />
-                  <Line
-                    type="monotone"
-                    dataKey="slas"
-                    stroke="#8884d8"
-                    name="Total SLAs"
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="completed"
-                    stroke="#82ca9d"
-                    name="Completed"
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="breaches"
-                    stroke="#ffc658"
-                    name="Breaches"
-                  />
-                </LineChart>
-              </ResponsiveContainer>
-            </CardContent>
-          </StyledCard>
-        </Grid>
+          <Grid container spacing={2} sx={{ mb: 3 }}>
+            <Grid item xs={12} md={8}>
+              <Card sx={{ height: "100%" }}>
+                <CardHeader title="SLA activity" subheader="Last 6 months" />
+                <CardContent>
+                  <ResponsiveContainer width="100%" height={280}>
+                    <LineChart data={chartData}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e4e7ee" />
+                      <XAxis dataKey="month" tick={{ fontSize: 12 }} />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
+                      <Tooltip />
+                      <Legend />
+                      <Line type="monotone" dataKey="slas" stroke="#4f46e5" name="Total SLAs" strokeWidth={2} />
+                      <Line type="monotone" dataKey="completed" stroke="#0f9d6e" name="Completed" strokeWidth={2} />
+                      <Line type="monotone" dataKey="breaches" stroke="#d92d20" name="Breaches" strokeWidth={2} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </CardContent>
+              </Card>
+            </Grid>
 
-        <Grid item xs={12} md={4}>
-          <StyledCard>
-            <CardContent>
-              <Typography variant="h6" sx={{ fontWeight: 600, mb: 2 }}>
-                Status Overview
-              </Typography>
-              <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                <Box
-                  sx={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                  }}
-                >
-                  <Typography variant="body2">Active SLAs</Typography>
-                  <Chip label="89" color="success" variant="outlined" />
-                </Box>
-                <Box
-                  sx={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                  }}
-                >
-                  <Typography variant="body2">Completed</Typography>
-                  <Chip label="28" color="primary" variant="outlined" />
-                </Box>
-                <Box
-                  sx={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                  }}
-                >
-                  <Typography variant="body2">Breached</Typography>
-                  <Chip label="8" color="error" variant="outlined" />
-                </Box>
-                <Box
-                  sx={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                  }}
-                >
-                  <Typography variant="body2">Pending</Typography>
-                  <Chip label="2" color="warning" variant="outlined" />
-                </Box>
-              </Box>
-            </CardContent>
-          </StyledCard>
-        </Grid>
-      </Grid>
-
-      {/* SLAs Table */}
-      <StyledCard>
-        <CardContent>
-          <Typography variant="h6" sx={{ fontWeight: 600, mb: 2 }}>
-            All Active SLAs
-          </Typography>
-          <TableContainer>
-            <Table>
-              <TableHead sx={{ backgroundColor: "#f5f5f5" }}>
-                <TableRow>
-                  <TableCell sx={{ fontWeight: 600 }}>Metric</TableCell>
-                  <TableCell sx={{ fontWeight: 600 }}>Client</TableCell>
-                  <TableCell sx={{ fontWeight: 600 }}>Provider</TableCell>
-                  <TableCell sx={{ fontWeight: 600 }}>Value</TableCell>
-                  <TableCell sx={{ fontWeight: 600 }}>Threshold</TableCell>
-                  <TableCell sx={{ fontWeight: 600 }}>Status</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {mockSLAData.map((row) => (
-                  <TableRow
-                    key={row.id}
-                    sx={{ "&:hover": { backgroundColor: "#fafafa" } }}
-                  >
-                    <TableCell>
-                      <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                        {row.metric}
+            <Grid item xs={12} md={4}>
+              <Card sx={{ height: "100%" }}>
+                <CardHeader title="Status overview" />
+                <CardContent>
+                  <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
+                    {[
+                      { label: "Active", value: stats.active },
+                      { label: "Completed", value: stats.completed },
+                      { label: "Breached", value: stats.breached },
+                      { label: "Pending", value: stats.pending },
+                    ].map((row) => (
+                      <Box key={row.label} sx={{ display: "flex", justifyContent: "space-between" }}>
+                        <Typography variant="body2" color="text.secondary">
+                          {row.label}
+                        </Typography>
+                        <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                          {row.value}
+                        </Typography>
+                      </Box>
+                    ))}
+                    <Box
+                      sx={{
+                        borderTop: "1px solid",
+                        borderColor: "divider",
+                        pt: 1.5,
+                        display: "flex",
+                        justifyContent: "space-between",
+                      }}
+                    >
+                      <Typography variant="body2" color="text.secondary">
+                        Total escrow pool
                       </Typography>
-                    </TableCell>
-                    <TableCell>{row.client}</TableCell>
-                    <TableCell>{row.provider}</TableCell>
-                    <TableCell>
-                      <Chip label={row.value} size="small" variant="outlined" />
-                    </TableCell>
-                    <TableCell>{row.threshold}</TableCell>
-                    <TableCell>
-                      <Chip
-                        label={row.status.toUpperCase()}
-                        color={getStatusColor(row.status)}
-                        size="small"
-                      />
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        </CardContent>
-      </StyledCard>
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                        {stats.totalPool.toFixed(2)} ETH
+                      </Typography>
+                    </Box>
+                  </Box>
+                </CardContent>
+              </Card>
+            </Grid>
+          </Grid>
+
+          <Card>
+            <CardHeader title="All SLAs" />
+            {slas.length === 0 ? (
+              <CardContent>
+                <EmptyState
+                  title="No SLAs yet"
+                  description="Agreements created by clients appear here with their escrow pool and current state."
+                />
+              </CardContent>
+            ) : (
+              <TableContainer sx={{ overflowX: "auto" }}>
+                <Table>
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>Metric</TableCell>
+                      <TableCell>Client</TableCell>
+                      <TableCell>Provider</TableCell>
+                      <TableCell align="right">Threshold</TableCell>
+                      <TableCell align="right">Pool (ETH)</TableCell>
+                      <TableCell>Created</TableCell>
+                      <TableCell>Status</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {slas.map((sla) => (
+                      <TableRow key={sla.id || sla.sla_address} hover>
+                        <TableCell sx={{ fontWeight: 500 }}>{sla.metric_name}</TableCell>
+                        <TableCell className="mono" title={sla.client_address}>
+                          {formatAddress(sla.client_address)}
+                        </TableCell>
+                        <TableCell className="mono" title={sla.provider_address}>
+                          {formatAddress(sla.provider_address)}
+                        </TableCell>
+                        <TableCell align="right">{sla.threshold}</TableCell>
+                        <TableCell align="right">
+                          {(Number(sla.payment_amount || 0) + Number(sla.provider_stake || 0)).toFixed(2)}
+                        </TableCell>
+                        <TableCell>{formatDateTime(sla.created_at)}</TableCell>
+                        <TableCell>
+                          <StatusChip status={sla.status} />
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            )}
+          </Card>
+        </>
+      )}
     </Container>
   );
 }
-
-export default AdminDashboard;

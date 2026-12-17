@@ -39,15 +39,11 @@ yarn-error.log*
 artifacts/
 cache/
 typechain-types/
-hardhat.config.js
 
 # OS
-.DS_Store
 Thumbs.db
 
 # Misc
 .turbo/
 dist/
 
-# Local
-.env.local

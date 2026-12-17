@@ -1,220 +1,142 @@
-import React, { useState, useEffect } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Box,
   Card,
-  CardContent,
-  CardHeader,
+  Container,
   Table,
   TableBody,
   TableCell,
   TableContainer,
   TableHead,
   TableRow,
-  Chip,
-  CircularProgress,
   Typography,
-  Button,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  TextField,
 } from "@mui/material";
 import { useNavigate } from "react-router-dom";
 import useAuthStore from "../store/authStore";
+import apiService from "../services/apiService";
+import { formatDateTime } from "../utils/helpers";
+import PageHeader from "../components/PageHeader";
+import EmptyState from "../components/EmptyState";
+import ErrorState from "../components/ErrorState";
+import { TableSkeleton } from "../components/LoadingState";
 
 export default function AdminUsers() {
   const navigate = useNavigate();
-  const { role } = useAuthStore();
+  const { role, token } = useAuthStore();
   const [loading, setLoading] = useState(true);
-  const [users, setUsers] = useState([]);
-  const [openDialog, setOpenDialog] = useState(false);
-  const [selectedUser, setSelectedUser] = useState(null);
+  const [error, setError] = useState(null);
+  const [slas, setSLAs] = useState([]);
+
+  const load = useCallback(async () => {
+    if (!token) {
+      setLoading(false);
+      return;
+    }
+    try {
+      const result = await apiService.getAllSLAs(token);
+      setSLAs(result.slas || []);
+      setError(null);
+    } catch (err) {
+      setError(err.message || "Failed to load users");
+    } finally {
+      setLoading(false);
+    }
+  }, [token]);
 
   useEffect(() => {
     if (role !== "admin") {
       navigate("/dashboard");
       return;
     }
+    load();
+  }, [role, navigate, load]);
 
-    // Simulate loading users data
-    setTimeout(() => {
-      setUsers([
-        {
-          id: 1,
-          address: "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
-          role: "client",
-          identity: "customer",
-          slaCount: 8,
-          status: "active",
-          joinedDate: "2025-01-15",
-        },
-        {
-          id: 2,
-          address: "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
-          role: "provider",
-          identity: "company",
-          slaCount: 12,
-          status: "active",
-          joinedDate: "2025-02-01",
-        },
-        {
-          id: 3,
-          address: "0x3C44CdDdB6a900c2Ff0644667Eb19be1f1EaB4b1",
-          role: "client",
-          identity: "customer",
-          slaCount: 3,
-          status: "active",
-          joinedDate: "2025-02-10",
-        },
-        {
-          id: 4,
-          address: "0x8ba1f109551bD432803012645Ac136ddd64dBA72",
-          role: "provider",
-          identity: "company",
-          slaCount: 5,
-          status: "inactive",
-          joinedDate: "2025-01-20",
-        },
-      ]);
-      setLoading(false);
-    }, 1000);
-  }, [role, navigate]);
+  const users = useMemo(() => {
+    const map = new Map();
 
-  const handleViewDetails = (user) => {
-    setSelectedUser(user);
-    setOpenDialog(true);
-  };
+    const touch = (address, roleType, createdAt) => {
+      if (!address) return;
+      const key = address.toLowerCase();
+      if (!map.has(key)) {
+        map.set(key, { address, asClient: 0, asProvider: 0, firstSeen: createdAt });
+      }
+      const entry = map.get(key);
+      if (roleType === "client") entry.asClient += 1;
+      if (roleType === "provider") entry.asProvider += 1;
+      if (createdAt && new Date(createdAt) < new Date(entry.firstSeen)) {
+        entry.firstSeen = createdAt;
+      }
+    };
 
-  const handleCloseDialog = () => {
-    setOpenDialog(false);
-    setSelectedUser(null);
-  };
+    slas.forEach((sla) => {
+      touch(sla.client_address, "client", sla.created_at);
+      touch(sla.provider_address, "provider", sla.created_at);
+    });
 
-  if (loading) {
-    return (
-      <Box sx={{ display: "flex", justifyContent: "center", pt: 8 }}>
-        <CircularProgress />
-      </Box>
-    );
-  }
+    return Array.from(map.values())
+      .map((u) => ({
+        ...u,
+        slaCount: u.asClient + u.asProvider,
+        identity:
+          u.asClient > 0 && u.asProvider > 0
+            ? "company-customer"
+            : u.asProvider > 0
+              ? "company"
+              : "customer",
+      }))
+      .sort((a, b) => b.slaCount - a.slaCount);
+  }, [slas]);
 
   return (
-    <Box sx={{ p: 3 }}>
-      <Box sx={{ mb: 3 }}>
-        <Typography variant="h4">👥 User Management</Typography>
-        <Typography variant="body2" color="textSecondary">
-          Total Users: {users.length}
-        </Typography>
-      </Box>
+    <Container maxWidth="lg" sx={{ py: { xs: 3, md: 4 }, px: { xs: 2, sm: 3 } }}>
+      <PageHeader
+        title="Participants"
+        description="Wallets derived from SLA participation. Roles are inferred from whether a wallet appears as client or provider."
+      />
 
-      <TableContainer component={Card}>
-        <Table>
-          <TableHead sx={{ backgroundColor: "#f5f5f5" }}>
-            <TableRow>
-              <TableCell sx={{ fontWeight: 600 }}>Wallet Address</TableCell>
-              <TableCell sx={{ fontWeight: 600 }}>Role</TableCell>
-              <TableCell sx={{ fontWeight: 600 }}>Identity</TableCell>
-              <TableCell align="right" sx={{ fontWeight: 600 }}>
-                SLAs
-              </TableCell>
-              <TableCell sx={{ fontWeight: 600 }}>Status</TableCell>
-              <TableCell sx={{ fontWeight: 600 }}>Joined</TableCell>
-              <TableCell align="center" sx={{ fontWeight: 600 }}>
-                Actions
-              </TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {users.map((user) => (
-              <TableRow key={user.id} hover>
-                <TableCell>
-                  <Typography variant="caption" sx={{ fontFamily: "monospace" }}>
-                    {user.address.slice(0, 10)}...{user.address.slice(-8)}
-                  </Typography>
-                </TableCell>
-                <TableCell>
-                  <Chip
-                    label={user.role.toUpperCase()}
-                    size="small"
-                    color={user.role === "admin" ? "error" : "primary"}
-                    variant="outlined"
-                  />
-                </TableCell>
-                <TableCell>{user.identity}</TableCell>
-                <TableCell align="right">{user.slaCount}</TableCell>
-                <TableCell>
-                  <Chip
-                    label={user.status.toUpperCase()}
-                    size="small"
-                    color={user.status === "active" ? "success" : "default"}
-                  />
-                </TableCell>
-                <TableCell>{user.joinedDate}</TableCell>
-                <TableCell align="center">
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    onClick={() => handleViewDetails(user)}
-                  >
-                    View
-                  </Button>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </TableContainer>
+      {error && <ErrorState message={error} onRetry={load} />}
 
-      {/* Details Dialog */}
-      <Dialog open={openDialog} onClose={handleCloseDialog} maxWidth="sm" fullWidth>
-        <DialogTitle>User Details</DialogTitle>
-        <DialogContent sx={{ pt: 2 }}>
-          {selectedUser && (
-            <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
-              <TextField
-                label="Wallet Address"
-                value={selectedUser.address}
-                fullWidth
-                disabled
-                size="small"
-              />
-              <TextField label="Role" value={selectedUser.role} fullWidth disabled size="small" />
-              <TextField
-                label="Identity"
-                value={selectedUser.identity}
-                fullWidth
-                disabled
-                size="small"
-              />
-              <TextField
-                label="SLAs"
-                value={selectedUser.slaCount}
-                fullWidth
-                disabled
-                size="small"
-              />
-              <TextField
-                label="Status"
-                value={selectedUser.status}
-                fullWidth
-                disabled
-                size="small"
-              />
-              <TextField
-                label="Joined Date"
-                value={selectedUser.joinedDate}
-                fullWidth
-                disabled
-                size="small"
-              />
-            </Box>
-          )}
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={handleCloseDialog}>Close</Button>
-        </DialogActions>
-      </Dialog>
-    </Box>
+      {loading ? (
+        <TableSkeleton rows={5} />
+      ) : users.length === 0 ? (
+        <EmptyState
+          title="No participants yet"
+          description="Wallets appear here as soon as they create or accept an SLA."
+        />
+      ) : (
+        <Card>
+          <TableContainer sx={{ overflowX: "auto" }}>
+            <Table>
+              <TableHead>
+                <TableRow>
+                  <TableCell>Wallet</TableCell>
+                  <TableCell>Identity</TableCell>
+                  <TableCell align="right">As client</TableCell>
+                  <TableCell align="right">As provider</TableCell>
+                  <TableCell align="right">Total SLAs</TableCell>
+                  <TableCell>First seen</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {users.map((user) => (
+                  <TableRow key={user.address} hover>
+                    <TableCell className="mono">{user.address}</TableCell>
+                    <TableCell>
+                      <Typography variant="body2">{user.identity}</Typography>
+                    </TableCell>
+                    <TableCell align="right">{user.asClient}</TableCell>
+                    <TableCell align="right">{user.asProvider}</TableCell>
+                    <TableCell align="right" sx={{ fontWeight: 600 }}>
+                      {user.slaCount}
+                    </TableCell>
+                    <TableCell>{formatDateTime(user.firstSeen)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        </Card>
+      )}
+    </Container>
   );
 }

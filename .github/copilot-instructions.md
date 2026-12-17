@@ -1,251 +1,61 @@
-# Parametric SLA DApp - Development Instructions
+# Development Instructions
 
-This file provides workspace-specific guidance for development on the Parametric SLA DApp project.
+Workspace guidance for the Parametric SLA DApp.
 
-## Project Overview
+## Project overview
 
-**Type**: Full-stack blockchain DApp (Monorepo)
-**Components**:
+Full-stack monorepo:
 
-- Frontend: React with Ethers.js
-- Backend: Node.js Oracle service
-- Contracts: Hardhat smart contracts (Solidity)
+- `contracts/` - Solidity 0.8.20 contracts with Hardhat (SLAContract, SLAFactory)
+- `backend/` - Node.js (ESM) Express API, WebSocket server and oracle
+- `frontend/` - React 18 + Vite + Material UI + ethers.js v6
 
-## Development Workflow
+## Commands
 
-### 1. Setup
-
-Run from project root:
+Run from the repository root:
 
 ```bash
-npm run setup
+npm run setup             # install dependencies for all packages
+npm run dev:contracts     # local Hardhat node (port 8545)
+npm run deploy:ganache    # deploy to Ganache Desktop (port 7545)
+npm run dev:backend       # API + WebSocket + oracle (port 3001)
+npm run dev:frontend      # Vite dev server (port 3000)
+npm run test              # contract and backend tests
+npm run build             # compile contracts, export ABIs, build frontend
 ```
 
-This installs dependencies for all three components.
-
-### 2. Local Development
-
-Start in separate terminals:
-
-**Terminal 1 - Smart Contracts (Hardhat Node)**
-
-```bash
-npm run dev:contracts
-```
-
-- Starts local blockchain on http://localhost:8545
-- Listens for contract deployments and interactions
-
-**Terminal 2 - Oracle Backend**
-
-```bash
-npm run dev:backend
-```
-
-- Monitors SLA contracts
-- Fetches data periodically
-- Submits metrics to contracts
-
-**Terminal 3 - React Frontend**
-
-```bash
-npm run dev:frontend
-```
-
-- Starts dev server on http://localhost:3000
-- Hot reloads on file changes
-
-### 3. Building
-
-```bash
-npm run build          # Build all components
-npm run build:frontend # Frontend only
-npm run build:contracts # Smart contracts only
-npm run build:backend # Backend only
-```
-
-### 4. Testing
-
-```bash
-npm run test # Run all tests
-npm run test:contracts # Contract tests
-npm run test:backend # Backend tests
-```
-
-## Architecture Notes
-
-### Component Interactions
-
-1. **Frontend** calls smart contract via Ethers.js
-2. **Smart Contract** stores SLA state and validates metrics
-3. **Oracle** fetches external data and calls contract's `updateMetric()`
-4. **Events** emitted by contract are listened to by Frontend for UI updates
-
-### State Management Flow
-
-```
-User Action (UI) → Frontend (React)
-                   ↓
-        Smart Contract (Solidity)
-                   ↓
-        Oracle (Node.js)
-                   ↓
-        Fetch Data (API/Sensor)
-                   ↓
-        Update Contract
-                   ↓
-        Emit Event
-                   ↓
-        Frontend receives event → Update UI
-```
-
-## Smart Contract Architecture
-
-**Key Files**:
-
-- `contracts/SLAContract.sol` - Main SLA logic
-- `contracts/SLAFactory.sol` - Creates new SLA contracts
-- `scripts/deploy.js` - Deployment script
-
-**State Machine**:
-
-```
-CREATED → FUNDED → ACTIVE → BREACHED/SUCCESS
-```
-
-**Important Functions**:
-
-- `createSLA(...)` - Initialize SLA
-- `depositClientFunds()` - Client deposits escrow
-- `depositProviderStake()` - Provider deposits stake
-- `updateMetric(value)` - Oracle submits data
-- `evaluateCondition()` - Check threshold violation
-- `settleSLA()` - Distribute funds
-
-## Frontend Architecture
-
-**Key Folders**:
-
-- `frontend/src/pages/` - Page components
-- `frontend/src/components/` - Reusable components
-- `frontend/src/services/` - Ethers.js contract interface
-- `frontend/src/contracts/abi/` - Contract ABIs
-
-**Key Components**:
-
-- `SLADashboard` - Main dashboard view
-- `SLAForm` - SLA creation form
-- `ProviderAccept` - Provider acceptance interface
-- `EventListener` - Contract event monitoring
-
-## Backend Oracle Architecture
-
-**Key Modules**:
-
-- `backend/src/oracle.js` - Main monitoring loop
-- `backend/src/dataProvider.js` - Fetch external data
-- `backend/src/contractInteraction.js` - Contract calls
-
-**Key Functions**:
-
-- `startMonitoring()` - Begin monitoring SLAs
-- `fetchMetric()` - Get data from API
-- `submitToContract()` - Call contract's updateMetric()
-
-## Environment Configuration
-
-Copy `.env.example` to `.env` and fill in values:
-
-**Required for local development**:
-
-```
-RPC_URL=http://localhost:8545
-PRIVATE_KEY=hardhat_test_account_key
-```
-
-**After contract deployment**:
-
-```
-SLA_FACTORY_ADDRESS=deployed_address
-```
-
-## Common Commands
-
-```bash
-# Full setup (first time)
-npm run setup
-
-# Development (all services)
-npm run dev
-
-# Deploy contracts locally
-cd contracts && npx hardhat run scripts/deploy.js --network localhost
-
-# Reset Hardhat node
-npm run dev:contracts (Ctrl+C then restart)
-
-# Check code formatting
-npm run format
-
-# Lint code
-npm run lint
-```
-
-## Debugging
-
-### Smart Contracts
-
-- Use Hardhat's debugging: `npx hardhat test --grep "test_name"`
-- Add console.log in contracts: `import "hardhat/console.sol"`
-
-### Oracle
-
-- Set environment: `DEBUG=*`
-- Check logs in `backend/logs/`
-
-### Frontend
-
-- Open browser DevTools (F12)
-- Check React DevTools or Redux DevTools
-
-## Key Deployment Steps
-
-1. Deploy contracts: `npm run build:contracts`
-2. Get contract addresses from deployment
-3. Add addresses to `.env` files
-4. Start Oracle (will monitor contracts)
-5. Start Frontend (can create and manage SLAs)
-
-## Important Notes
-
-- Always use test accounts from Hardhat (never use real private keys)
-- Oracle requires contract addresses in `.env`
-- Frontend needs contract ABIs in `src/contracts/abi/`
-- Events are critical for Frontend-Contract sync
-
-## Troubleshooting
-
-**"Contract not found" error in Oracle**:
-
-- Ensure `SLA_FACTORY_ADDRESS` is set in `.env`
-- Contract must be deployed before Oracle starts
-- Check RPC_URL is correct
-
-**Frontend can't connect to contract**:
-
-- Verify `REACT_APP_CONTRACT_ADDRESS` is correct
-- Check RPC_URL matches Hardhat node
-- Reload page to reset Web3 connection
-
-**Oracle not updating metrics**:
-
-- Check Oracle is running (Terminal 2)
-- Verify Oracle account has funds (for gas)
-- Check contract is in ACTIVE state
-
-## References
-
-- Hardhat: https://hardhat.org/
-- Ethers.js: https://docs.ethers.org/
-- React: https://react.dev/
-- Solidity: https://docs.soliditylang.org/
+## Architecture notes
+
+- The `SLAFactory` owner is the arbitrator of every SLA it deploys. The backend oracle signer
+  (`ORACLE_PRIVATE_KEY`) must be that account.
+- Only the arbitrator can call `updateMetric`, `resolveDispute` and `adminSettle`.
+  `checkBreach` and `checkDeadline` are permissionless but only succeed when their conditions are met.
+- A metric reading passes when it is greater than or equal to the SLA threshold. Three consecutive
+  failing readings settle in favour of the client.
+- The frontend ABIs are generated from Hardhat artifacts. After editing a contract, run
+  `npm run export:abi` (or `npm run build:contracts`).
+- Backend data is stored in `backend/data/db.json`. Tests override the path with `DB_FILE_PATH`.
+- Environment variables are loaded through `dotenv`; `server.js` and `index.js` import `dotenv/config`
+  first so modules that read `process.env` at load time see the values.
+
+## Conventions
+
+- Backend uses ESM (`"type": "module"`) and the shared helpers in `src/blockchain.js`.
+- Frontend uses functional components and hooks; API calls go through `services/apiService.js` and
+  on-chain calls through `services/contractService.js`.
+- Keep documentation free of emojis and keep README files in sync with the code.
+
+## Frontend UI conventions
+
+- Design tokens live in `frontend/src/theme.js` (`tokens` export) and are documented in `DESIGN.md`.
+  Product context is in `PRODUCT.md`.
+- Use the shared components in `frontend/src/components/`: `AppShell`, `PageHeader`, `StatCard`,
+  `StatusChip`, `LifecycleStepper`, `EmptyState`, `ErrorState`, `LoadingState`, `OnboardingChecklist`,
+  `HowItWorksDialog`.
+- Status is always rendered with `StatusChip` (dot plus label), never color alone.
+- Addresses and hashes use the `mono` class (IBM Plex Mono); long addresses are truncated in tables.
+- Pages use `Container` with `maxWidth="lg"` and `PageHeader` for the title, description and actions.
+- Loading uses skeleton components, empty states explain the next action, errors offer a retry.
+- Routes are lazy-loaded in `frontend/src/App.jsx`; keep new pages lazy as well.
+- Screenshots are generated with `npm run screenshots` (`scripts/screenshots.mjs`) after `npm run build`.
+- CI (`.github/workflows/ci.yml`) runs contract tests, backend tests and the frontend build.

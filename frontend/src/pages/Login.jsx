@@ -1,501 +1,311 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  Container,
-  Box,
-  TextField,
-  Button,
-  Typography,
-  Paper,
   Alert,
-  ToggleButton,
-  ToggleButtonGroup,
-  Grid,
+  Box,
+  Button,
+  Chip,
   CircularProgress,
   Divider,
-  Chip,
+  Paper,
+  Typography,
 } from "@mui/material";
-import { styled } from "@mui/material/styles";
+import AccountBalanceWalletOutlinedIcon from "@mui/icons-material/AccountBalanceWalletOutlined";
 import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
-import AccountBalanceWalletIcon from "@mui/icons-material/AccountBalanceWallet";
 import useAuthStore from "../store/authStore";
 import walletService from "../services/walletService";
 import contractService from "../services/contractService";
 import apiService from "../services/apiService";
+import { tokens } from "../theme";
+import HowItWorksDialog from "../components/HowItWorksDialog";
 
-const StyledContainer = styled(Container)(({ theme }) => ({
-  minHeight: "100vh",
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  background: `linear-gradient(135deg, ${theme.palette.primary.main} 0%, ${theme.palette.secondary.main} 100%)`,
-}));
+const CHAIN_NAME = import.meta.env.VITE_CHAIN_NAME || "Local network";
 
-const StyledPaper = styled(Paper)(({ theme }) => ({
-  padding: theme.spacing(4),
-  borderRadius: "12px",
-  boxShadow: "0 10px 40px rgba(0, 0, 0, 0.2)",
-  maxWidth: "450px",
-  width: "100%",
-}));
+const STEPS = [
+  { title: "Create the agreement", body: "Set the metric, threshold, duration and payment. The payment is held in escrow." },
+  { title: "Provider accepts and stakes", body: "Both deposits are locked in the same contract before monitoring starts." },
+  { title: "Settle automatically", body: "The contract pays the client on a breach or the provider when the period ends." },
+];
 
-const LogoBox = styled(Box)(({ theme }) => ({
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  marginBottom: theme.spacing(3),
-  backgroundColor: theme.palette.primary.main,
-  borderRadius: "50%",
-  width: "60px",
-  height: "60px",
-  margin: "0 auto 24px",
-  color: "white",
-}));
+const redirectPathForRole = (role) => {
+  if (role === "admin") return "/admin";
+  if (role === "provider") return "/provider-dashboard";
+  return "/dashboard";
+};
 
 function Login() {
   const navigate = useNavigate();
-  const { login, loginWithWallet } = useAuthStore();
+  const { loginWithWallet } = useAuthStore();
 
-  const [formData, setFormData] = useState({
-    email: "",
-    password: "",
-  });
-  const [role, setRole] = useState("client");
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
   const [walletAvailable, setWalletAvailable] = useState(false);
-  const [loginMode, setLoginMode] = useState("form"); // 'form' or 'wallet'
   const [connectedAccount, setConnectedAccount] = useState(null);
+  const [howItWorksOpen, setHowItWorksOpen] = useState(false);
 
-  // Check wallet availability on mount
   useEffect(() => {
     const checkWallet = async () => {
       const available = walletService.isWalletAvailable();
       setWalletAvailable(available);
-
-      // Check if user was previously connected
       if (available) {
         const account = await walletService.getAccount();
-        if (account) {
-          setConnectedAccount(account);
-        }
+        if (account) setConnectedAccount(account);
       }
     };
-
     checkWallet();
   }, []);
-
-  const handleInputChange = (e) => {
-    const { name, value } = e.target;
-    setFormData((prev) => ({
-      ...prev,
-      [name]: value,
-    }));
-  };
-
-  const handleRoleChange = (event, newRole) => {
-    if (newRole) {
-      setRole(newRole);
-    }
-  };
-
-  const validateForm = () => {
-    if (!formData.email || !formData.password) {
-      setError("Please fill in all fields");
-      return false;
-    }
-    if (!formData.email.includes("@")) {
-      setError("Please enter a valid email");
-      return false;
-    }
-    if (formData.password.length < 6) {
-      setError("Password must be at least 6 characters");
-      return false;
-    }
-    return true;
-  };
-
-  const handleLogin = async (e) => {
-    e.preventDefault();
-    setError(null);
-
-    if (!validateForm()) {
-      return;
-    }
-
-    setLoading(true);
-
-    try {
-      // Simulate API call - In production, call your backend
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-
-      // Mock user data based on role
-      const userData = {
-        id: Math.random().toString(36).substr(2, 9),
-        email: formData.email,
-        name: formData.email.split("@")[0],
-        role: role,
-      };
-
-      // Mock token
-      const token = `token_${Math.random().toString(36).substr(2, 9)}`;
-
-      login(userData, role, token);
-
-      // Redirect based on role
-      const redirectPath = role === "admin" ? "/admin" : "/dashboard";
-      navigate(redirectPath);
-    } catch (err) {
-      setError("Login failed. Please try again.");
-      console.error("Login error:", err);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleWalletConnect = async () => {
     setError(null);
     setLoading(true);
 
     try {
-      // Request wallet connection
+      await walletService.ensureNetwork();
       const { account } = await walletService.requestAccount();
       setConnectedAccount(account);
 
       const { message } = await apiService.getWalletMessage(account);
       const signature = await walletService.signMessage(message);
-      const authResult = await apiService.walletLogin({
-        address: account,
-        signature,
-        message,
-      });
+      const authResult = await apiService.walletLogin({ address: account, signature, message });
 
       const profile = await contractService.getUserProfile(account).catch(() => null);
-      const backendRole = authResult.role || authResult.user?.role || "client";
+      const role = authResult.role || authResult.user?.role || "client";
 
-      loginWithWallet(account, backendRole, {
-        name: `${account.slice(0, 6)}...${account.slice(-4)}`,
+      loginWithWallet(account, role, {
         address: account,
         balance: profile?.balance || null,
         identity: authResult.identity || authResult.user?.identity || "customer",
         token: authResult.token,
       });
 
-      const redirectPath = backendRole === "admin" ? "/admin" : "/dashboard";
-      navigate(redirectPath);
+      navigate(redirectPathForRole(role));
     } catch (err) {
-      const errorMsg = err.message || "Failed to connect wallet";
-      setError(errorMsg);
-      console.error("Wallet connection error:", err);
+      setError(err.message || "Failed to connect wallet");
     } finally {
       setLoading(false);
     }
   };
 
-  const handleDemoLogin = (demoRole) => {
-    const demoData = {
-      id: `demo_${demoRole}`,
-      email: `${demoRole}@parametricsla.com`,
-      name: demoRole.charAt(0).toUpperCase() + demoRole.slice(1),
-      role: demoRole,
-      isDemo: true,
-    };
-
-    const token = `demo_token_${Math.random().toString(36).substr(2, 9)}`;
-    login(demoData, demoRole, token);
-
-    const redirectPath = demoRole === "admin" ? "/admin" : "/dashboard";
-    navigate(redirectPath);
-  };
-
   return (
-    <StyledContainer maxWidth="sm">
-      <StyledPaper elevation={10}>
-        <LogoBox>
-          <LockOutlinedIcon sx={{ fontSize: 32 }} />
-        </LogoBox>
-
-        <Typography
-          variant="h5"
-          component="h1"
-          align="center"
-          gutterBottom
-          sx={{ fontWeight: 700, mb: 1 }}
-        >
-          Parametric SLA DApp
-        </Typography>
-
-        <Typography
-          variant="body2"
-          align="center"
-          color="textSecondary"
-          sx={{ mb: 3 }}
-        >
-          Secure Service Level Agreement Management
-        </Typography>
-
-        {error && (
-          <Alert severity="error" sx={{ mb: 2 }}>
-            {error}
-          </Alert>
-        )}
-
-        {/* Login Mode Toggle */}
-        {walletAvailable && (
-          <Box sx={{ mb: 3 }}>
-            <ToggleButtonGroup
-              fullWidth
-              value={loginMode}
-              exclusive
-              onChange={(e, newMode) => {
-                if (newMode) setLoginMode(newMode);
-              }}
-              size="small"
-            >
-              <ToggleButton value="form" sx={{ py: 1 }}>
-                <Typography variant="body2">Email</Typography>
-              </ToggleButton>
-              <ToggleButton value="wallet" sx={{ py: 1 }}>
-                <AccountBalanceWalletIcon sx={{ mr: 0.5, fontSize: 18 }} />
-                <Typography variant="body2">Wallet</Typography>
-              </ToggleButton>
-            </ToggleButtonGroup>
-          </Box>
-        )}
-
-        {/* Email/Password Form */}
-        {loginMode === "form" && (
+    <Box sx={{ minHeight: "100vh", display: "flex", backgroundColor: tokens.color.background }}>
+      <Box
+        sx={{
+          display: { xs: "none", md: "flex" },
+          flexDirection: "column",
+          justifyContent: "space-between",
+          width: "46%",
+          maxWidth: 620,
+          p: 6,
+          color: "#fff",
+          background: `linear-gradient(160deg, ${tokens.color.primaryDark} 0%, ${tokens.color.primary} 55%, ${tokens.color.secondary} 100%)`,
+        }}
+      >
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1.25 }}>
           <Box
-            component="form"
-            onSubmit={handleLogin}
-            sx={{ display: "flex", flexDirection: "column", gap: 2.5 }}
+            aria-hidden="true"
+            sx={{
+              width: 34,
+              height: 34,
+              borderRadius: "10px",
+              backgroundColor: "rgba(255,255,255,0.16)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              fontWeight: 700,
+              fontSize: "0.875rem",
+            }}
           >
-            <Box>
-              <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 1 }}>
-                Select Role
-              </Typography>
-
-              <ToggleButtonGroup
-                fullWidth
-                value={role}
-                exclusive
-                onChange={handleRoleChange}
-              >
-                <ToggleButton value="client" sx={{ py: 1 }}>
-                  Client
-                </ToggleButton>
-                <ToggleButton value="provider" sx={{ py: 1 }}>
-                  Provider
-                </ToggleButton>
-                <ToggleButton value="admin" sx={{ py: 1 }}>
-                  Admin
-                </ToggleButton>
-              </ToggleButtonGroup>
-            </Box>
-
-            <TextField
-              fullWidth
-              label="Email Address"
-              name="email"
-              type="email"
-              value={formData.email}
-              onChange={handleInputChange}
-              placeholder="your@email.com"
-              variant="outlined"
-              disabled={loading}
-            />
-
-            <TextField
-              fullWidth
-              label="Password"
-              name="password"
-              type="password"
-              value={formData.password}
-              onChange={handleInputChange}
-              placeholder="••••••••"
-              variant="outlined"
-              disabled={loading}
-            />
-
-            <Button
-              type="submit"
-              fullWidth
-              variant="contained"
-              size="large"
-              disabled={loading}
-              sx={{
-                py: 1.2,
-                fontWeight: 600,
-                textTransform: "none",
-                fontSize: "16px",
-              }}
-            >
-              {loading ? "Signing in..." : "Sign In"}
-            </Button>
-
-            <Box sx={{ borderTop: "1px solid #e0e0e0", pt: 2.5 }}>
-              <Typography
-                variant="caption"
-                display="block"
-                align="center"
-                color="textSecondary"
-                sx={{ mb: 2 }}
-              >
-                Quick Demo Access
-              </Typography>
-
-              <Grid container spacing={2}>
-                <Grid item xs={6}>
-                  <Button
-                    fullWidth
-                    variant="outlined"
-                    size="small"
-                    onClick={() => handleDemoLogin("client")}
-                    disabled={loading}
-                    sx={{ textTransform: "none" }}
-                  >
-                    Demo Client
-                  </Button>
-                </Grid>
-                <Grid item xs={6}>
-                  <Button
-                    fullWidth
-                    variant="outlined"
-                    size="small"
-                    onClick={() => handleDemoLogin("provider")}
-                    disabled={loading}
-                    sx={{ textTransform: "none" }}
-                  >
-                    Demo Provider
-                  </Button>
-                </Grid>
-              </Grid>
-            </Box>
+            PS
           </Box>
-        )}
-
-        {/* Wallet Login */}
-        {loginMode === "wallet" && walletAvailable && (
-          <Box sx={{ display: "flex", flexDirection: "column", gap: 2.5 }}>
-            <Paper
-              sx={{
-                p: 2,
-                bgcolor: "primary.light",
-                color: "primary.dark",
-                borderRadius: "8px",
-              }}
-            >
-              <Typography variant="body2">
-                🔐 Connect your Web3 wallet to access the DApp with your
-                on-chain identity. Your role will be derived from contract
-                interactions.
-              </Typography>
-            </Paper>
-
-            {connectedAccount && (
-              <Chip
-                icon={<AccountBalanceWalletIcon />}
-                label={`${connectedAccount.slice(0, 6)}...${connectedAccount.slice(-4)}`}
-                color="primary"
-                variant="outlined"
-                deleteIcon={
-                  <Typography variant="caption">Connected</Typography>
-                }
-              />
-            )}
-
-            <Button
-              fullWidth
-              variant="contained"
-              size="large"
-              startIcon={
-                loading ? (
-                  <CircularProgress size={20} color="inherit" />
-                ) : (
-                  <AccountBalanceWalletIcon />
-                )
-              }
-              onClick={handleWalletConnect}
-              disabled={loading}
-              sx={{
-                py: 1.2,
-                fontWeight: 600,
-                textTransform: "none",
-                fontSize: "16px",
-              }}
-            >
-              {loading
-                ? "Connecting..."
-                : connectedAccount
-                  ? "Continue with Wallet"
-                  : "Connect MetaMask"}
-            </Button>
-
-            <Box sx={{ borderTop: "1px solid #e0e0e0", pt: 2.5 }}>
-              <Typography
-                variant="caption"
-                display="block"
-                align="center"
-                color="textSecondary"
-                sx={{ mb: 2 }}
-              >
-                Or use demo accounts
-              </Typography>
-
-              <Button
-                fullWidth
-                variant="outlined"
-                size="small"
-                onClick={() => handleDemoLogin("client")}
-                disabled={loading}
-                sx={{ textTransform: "none", mb: 1 }}
-              >
-                Demo Client
-              </Button>
-
-              <Button
-                fullWidth
-                variant="outlined"
-                size="small"
-                onClick={() => handleDemoLogin("provider")}
-                disabled={loading}
-                sx={{ textTransform: "none" }}
-              >
-                Demo Provider
-              </Button>
-            </Box>
-          </Box>
-        )}
-
-        {/* MetaMask Not Available */}
-        {!walletAvailable && loginMode === "wallet" && (
-          <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
-            <Alert severity="warning">
-              MetaMask is not installed. Please install it to use wallet login.
-            </Alert>
-            <Button
-              fullWidth
-              variant="outlined"
-              onClick={() => setLoginMode("form")}
-              disabled={loading}
-            >
-              Back to Email Login
-            </Button>
-          </Box>
-        )}
-
-        {!walletAvailable && loginMode === "form" && (
-          <Typography
-            variant="caption"
-            display="block"
-            align="center"
-            sx={{ mt: 3, color: "text.secondary" }}
-          >
-            Demo credentials: any email & password (min 6 chars)
+          <Typography variant="subtitle1" sx={{ fontWeight: 650 }}>
+            Parametric SLA
           </Typography>
-        )}
-      </StyledPaper>
-    </StyledContainer>
+        </Box>
+
+        <Box>
+          <Typography variant="h2" sx={{ color: "#fff", mb: 2, maxWidth: "16ch" }}>
+            Service agreements that settle themselves.
+          </Typography>
+          <Typography variant="body1" sx={{ color: "rgba(255,255,255,0.82)", maxWidth: "46ch", mb: 4 }}>
+            Encode the terms once. The escrow, the metric readings and the payout all live in the same
+            smart contract.
+          </Typography>
+
+          <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
+            {STEPS.map((step, index) => (
+              <Box key={step.title} sx={{ display: "flex", gap: 1.5 }}>
+                <Box
+                  aria-hidden="true"
+                  sx={{
+                    width: 26,
+                    height: 26,
+                    borderRadius: "50%",
+                    backgroundColor: "rgba(255,255,255,0.16)",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontSize: "0.75rem",
+                    fontWeight: 700,
+                    flexShrink: 0,
+                    mt: 0.25,
+                  }}
+                >
+                  {index + 1}
+                </Box>
+                <Box>
+                  <Typography variant="subtitle2" sx={{ color: "#fff" }}>
+                    {step.title}
+                  </Typography>
+                  <Typography variant="body2" sx={{ color: "rgba(255,255,255,0.78)" }}>
+                    {step.body}
+                  </Typography>
+                </Box>
+              </Box>
+            ))}
+          </Box>
+        </Box>
+
+        <Typography variant="caption" sx={{ color: "rgba(255,255,255,0.7)" }}>
+          Non-custodial escrow. Settlement rules are enforced on-chain.
+        </Typography>
+      </Box>
+
+      <Box
+        sx={{
+          flex: 1,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          p: { xs: 2.5, sm: 4 },
+        }}
+      >
+        <Paper
+          elevation={0}
+          sx={{
+            width: "100%",
+            maxWidth: 420,
+            p: { xs: 3, sm: 4 },
+            borderRadius: 3,
+            border: `1px solid ${tokens.color.border}`,
+            boxShadow: tokens.shadow.card,
+          }}
+        >
+          <Box sx={{ display: { xs: "flex", md: "none" }, alignItems: "center", gap: 1.25, mb: 3 }}>
+            <Box
+              aria-hidden="true"
+              sx={{
+                width: 32,
+                height: 32,
+                borderRadius: "9px",
+                background: `linear-gradient(135deg, ${tokens.color.primary} 0%, ${tokens.color.secondary} 100%)`,
+                color: "#fff",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                fontWeight: 700,
+                fontSize: "0.8125rem",
+              }}
+            >
+              PS
+            </Box>
+            <Typography variant="subtitle1">Parametric SLA</Typography>
+          </Box>
+
+          <Box
+            aria-hidden="true"
+            sx={{
+              width: 44,
+              height: 44,
+              borderRadius: "12px",
+              backgroundColor: tokens.color.primarySoft,
+              color: tokens.color.primary,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              mb: 2,
+            }}
+          >
+            <LockOutlinedIcon />
+          </Box>
+
+          <Typography variant="h5" component="h1" sx={{ mb: 0.75 }}>
+            Sign in with your wallet
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+            Your wallet is your identity. Signing the login message is free and does not create a
+            transaction.
+          </Typography>
+
+          {error && (
+            <Alert severity="error" sx={{ mb: 2 }}>
+              {error}
+            </Alert>
+          )}
+
+          {walletAvailable ? (
+            <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
+              {connectedAccount && (
+                <Chip
+                  icon={<AccountBalanceWalletOutlinedIcon />}
+                  label={`${connectedAccount.slice(0, 6)}...${connectedAccount.slice(-4)}`}
+                  variant="outlined"
+                  sx={{ alignSelf: "flex-start" }}
+                />
+              )}
+
+              <Button
+                fullWidth
+                variant="contained"
+                size="large"
+                startIcon={
+                  loading ? (
+                    <CircularProgress size={18} color="inherit" />
+                  ) : (
+                    <AccountBalanceWalletOutlinedIcon />
+                  )
+                }
+                onClick={handleWalletConnect}
+                disabled={loading}
+                sx={{ minHeight: 46 }}
+              >
+                {loading ? "Connecting..." : connectedAccount ? "Continue with wallet" : "Connect MetaMask"}
+              </Button>
+
+              <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+                <Chip size="small" variant="outlined" label={`Network: ${CHAIN_NAME}`} />
+                <Typography variant="caption" color="text.secondary">
+                  MetaMask will prompt to switch if needed.
+                </Typography>
+              </Box>
+            </Box>
+          ) : (
+            <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
+              <Alert severity="warning">
+                MetaMask is not installed. Install the browser extension to sign in.
+              </Alert>
+              <Button
+                fullWidth
+                variant="outlined"
+                component="a"
+                href="https://metamask.io/download/"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Get MetaMask
+              </Button>
+            </Box>
+          )}
+
+          <Divider sx={{ my: 3 }} />
+
+          <Button variant="text" onClick={() => setHowItWorksOpen(true)} sx={{ px: 0 }}>
+            How does settlement work?
+          </Button>
+        </Paper>
+      </Box>
+
+      <HowItWorksDialog open={howItWorksOpen} onClose={() => setHowItWorksOpen(false)} />
+    </Box>
   );
 }
 

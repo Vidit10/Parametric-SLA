@@ -1,20 +1,25 @@
 {
   "name": "parametric-sla-contracts",
   "version": "1.0.0",
-  "description": "Hardhat smart contracts for Parametric SLA DApp",
+  "description": "Hardhat smart contracts for the Parametric SLA DApp",
   "scripts": {
-    "test": "hardhat test",
     "compile": "hardhat compile",
+    "test": "hardhat test",
+    "node": "hardhat node",
     "deploy": "hardhat run scripts/deploy.js",
     "deploy:localhost": "hardhat run scripts/deploy.js --network localhost",
     "deploy:ganache": "hardhat run scripts/deploy.js --network ganache",
-    "node": "hardhat node"
+    "deploy:sepolia": "hardhat run scripts/deploy.js --network sepolia",
+    "deploy:amoy": "hardhat run scripts/deploy.js --network amoy",
+    "export:abi": "node scripts/exportAbi.js",
+    "verify:sepolia": "hardhat verify --network sepolia",
+    "verify:amoy": "hardhat verify --network amoy"
   },
   "devDependencies": {
     "@nomicfoundation/hardhat-toolbox": "^3.0.0",
     "dotenv": "^16.4.5",
-    "hardhat": "^2.17.0",
-    "ethers": "^6.7.0"
+    "ethers": "^6.7.0",
+    "hardhat": "^2.17.0"
   },
   "dependencies": {}
 }

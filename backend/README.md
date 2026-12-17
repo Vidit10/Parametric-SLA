@@ -1,334 +1,132 @@
-# Backend - Oracle Service & API Server
+# Backend
 
-Node.js Express server that provides REST API, WebSocket updates, and Oracle functionality for monitoring and updating SLAs.
+Node.js service providing the REST API, WebSocket server and oracle for the Parametric SLA DApp.
 
-## 🎯 Overview
+## Components
 
-The backend handles:
+- `src/server.js` - Express API and WebSocket server (port 3001 by default)
+- `src/index.js` - standalone oracle process
+- `src/oracle.js` - monitors active SLAs, submits metric readings and triggers deadline settlement
+- `src/contractInteraction.js` - ethers.js wrapper used by the oracle
+- `src/blockchain.js` - shared provider, signer, contract factories and ABIs
+- `src/db.js` - JSON file database (`data/db.json`)
+- `src/routes/` - REST endpoints
+- `src/middleware/` - JWT authentication and error handling
+- `src/websocket.js` - real-time subscriptions and broadcasts
 
-- **REST API**: 6+ endpoints for SLA and metrics management
-- **WebSocket Server**: Real-time updates to connected clients
-- **Oracle Logic**: Monitors SLAs and submits metrics to contracts
-- **Database**: PostgreSQL storage for events, metrics, and audit logs
-- **ESP32 Integration**: Device registration and sensor data collection
-- **Authentication**: API key validation and request authorization
-
-## 🚀 Quick Start
-
-### Install & Run
+## Running
 
 ```bash
-cd backend
 npm install
-npm run dev
+cp .env.example .env    # configure RPC_URL, ORACLE_PRIVATE_KEY, SLA_FACTORY_ADDRESS, JWT_SECRET
+npm run server          # REST API + WebSocket
+npm run dev             # oracle process
+npm run dev:all         # both in one process (used by the Docker image)
+npm test                # node --test suites
 ```
 
-Starts on `http://localhost:3001`
+## Environment variables
 
-### Environment Setup
+| Variable | Default | Description |
+| --- | --- | --- |
+| `RPC_URL` | `http://127.0.0.1:7545` | JSON-RPC endpoint |
+| `CHAIN_ID` | `1337` | Chain id (informational) |
+| `ORACLE_PRIVATE_KEY` | - | Oracle signer; must be the `SLAFactory` deployer |
+| `SLA_FACTORY_ADDRESS` | - | Deployed `SLAFactory` address |
+| `ORACLE_ENABLED` | `true` | Set to `false` to disable the oracle loop |
+| `ORACLE_INTERVAL` | `30000` | Metric submission interval (ms) |
+| `DEADLINE_CHECK_INTERVAL` | `60000` | Deadline check interval (ms) |
+| `API_PORT` | `3001` | REST/WebSocket port |
+| `CORS_ORIGIN` | `*` | Allowed origins (comma separated) |
+| `JWT_SECRET` | dev default | Token signing secret; change for shared deployments |
+| `ADMIN_ADDRESSES` | - | Comma-separated admin wallet addresses |
+| `LOG_LEVEL` | `info` | Winston log level |
 
-Create `.env`:
+## API
 
-```
-RPC_URL=http://localhost:8545
-ORACLE_PRIVATE_KEY=0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d
-SLA_FACTORY_ADDRESS=0x5FC8d32690cc91D4c39d9d3abcBD16989F875707
-ORACLE_ENABLED=true
-ORACLE_INTERVAL=30000
-DATABASE_URL=postgresql://user:password@localhost:5432/sla_db
-PORT=3001
-```
+All endpoints except `/health`, `/api/auth/*` and the metric read endpoints require a `Bearer` token
+obtained from `/api/auth/wallet-login`.
 
-## 📁 Project Structure
+### Authentication
 
-```
-src/
-├── index.js              # Entry point, server setup
-├── server.js             # Express app configuration
-├── oracle.js             # Oracle monitoring logic
-├── websocket.js          # WebSocket server & message handling
-├── logger.js             # Logging configuration
-│
-├── routes/              # API endpoints
-│   ├── metricsRoutes.js      # POST/GET metrics endpoints
-│   ├── slaRoutes.js          # SLA management endpoints
-│   ├── authRoutes.js         # Authentication endpoints
-│   ├── oracleRoutes.js       # Oracle status endpoints
-│   └── esp32Routes.js        # ESP32 device endpoints (optional)
-│
-├── middleware/          # Express middleware
-│   ├── authMiddleware.js     # API key validation
-│   ├── errorHandler.js       # Global error handling
-│   └── corsMiddleware.js     # CORS configuration
-│
-├── utils/              # Utility functions
-│   ├── logger.js       # Logging utility
-│   ├── validators.js   # Input validation
-│   └── helpers.js      # Common helpers
-│
-├── db/                 # Database
-│   ├── schema.sql      # Database schema
-│   └── connection.js   # PostgreSQL connection
-│
-└── config/            # Configuration
-    └── oracle.config.js # Oracle settings
-```
+| Method | Path | Description |
+| --- | --- | --- |
+| GET | `/api/auth/wallet-message/:address` | Issue a single-use login challenge (5 minute TTL) |
+| POST | `/api/auth/wallet-login` | Verify the signature and issue a JWT |
+| POST | `/api/auth/verify` | Validate a token |
+| POST | `/api/auth/refresh` | Issue a new token |
 
-## 🔗 API Endpoints
+### SLAs
+
+| Method | Path | Description |
+| --- | --- | --- |
+| GET | `/api/sla/list` | SLAs for the authenticated wallet |
+| GET | `/api/sla/list-all` | All SLAs (admin) |
+| POST | `/api/sla` | Persist an SLA created on-chain |
+| POST | `/api/sla/resolve-address` | Resolve a pending record to its contract address |
+| POST | `/api/sla/events` | Record a lifecycle event and update status |
+| GET | `/api/sla/:slaId` | SLA details with metrics and compliance |
+| GET | `/api/sla/:slaId/history` | Event history |
+| POST | `/api/sla/:slaId/check-deadline` | Trigger deadline settlement |
+| POST | `/api/sla/:slaId/check-breach` | Trigger breach settlement |
+| POST | `/api/sla/:slaId/admin-settle` | Admin settlement (admin) |
+| GET | `/api/sla/:slaId/settlement` | Settlement overview |
+| DELETE | `/api/sla/:slaId` | Delete an unaccepted SLA (creator only) |
 
 ### Metrics
 
-```
-POST   /api/metrics/submit          # Submit single metric
-POST   /api/metrics/batch           # Batch submit metrics
-GET    /api/metrics/:address        # Get SLA metrics
-GET    /api/metrics/:address/compliance  # Compliance statistics
-```
-
-### SLA Management
-
-```
-POST   /api/sla/:slaId/check-deadline    # Check SLA deadline
-GET    /api/sla/:slaId/settlement        # Get settlement details
-GET    /api/sla/history/:slaId           # Get SLA history
-```
+| Method | Path | Description |
+| --- | --- | --- |
+| POST | `/api/metrics/submit` | Submit a reading on-chain (authenticated) |
+| POST | `/api/metrics/batch` | Submit up to 100 readings (authenticated) |
+| GET | `/api/metrics/:slaAddress` | Recent readings |
+| GET | `/api/metrics/:slaAddress/range` | Readings in a time range |
+| GET | `/api/metrics/:slaAddress/summary` | Hourly compliance summary |
+| GET | `/api/metrics/:slaAddress/status` | Current status and recent activity |
 
 ### Oracle
 
-```
-GET    /api/oracle/status           # Get Oracle status
-POST   /api/oracle/start            # Start Oracle service
-POST   /api/oracle/stop             # Stop Oracle service
-```
+| Method | Path | Description |
+| --- | --- | --- |
+| GET | `/api/oracle/status` | Signer address, balance and SLA counts |
+| GET | `/api/oracle/config` | Effective configuration |
+| GET | `/api/oracle/balance` | Oracle wallet balance |
 
-### ESP32 (Optional)
+### ESP32 devices
 
-```
-POST   /api/esp32/register          # Register new device
-POST   /api/esp32/data              # Submit sensor data
-POST   /api/esp32/batch             # Batch submit metrics
-GET    /api/esp32/status/:deviceId  # Check device status
-```
+| Method | Path | Description |
+| --- | --- | --- |
+| POST | `/api/esp32/register` | Register a device (SLA party, authenticated) |
+| POST | `/api/esp32/data` | Submit a reading (`X-API-Key`) |
+| POST | `/api/esp32/batch` | Submit buffered readings (`X-API-Key`) |
+| GET | `/api/esp32/status/:deviceId` | Device status |
 
-## 🛠️ Key Features
+## WebSocket
 
-### Real-time Updates (WebSocket)
+Connect to `ws://<host>:<port>` and send JSON messages:
 
-Messages sent to connected clients:
+- `{ "type": "SUBSCRIBE_SLA", "slaAddress": "0x...", "userId": "..." }`
+- `{ "type": "UNSUBSCRIBE_SLA", "slaAddress": "0x..." }`
+- `{ "type": "PING" }`
 
-```
-METRIC_UPDATE
-├── slaId: string
-├── value: number
-└── timestamp: ISO string
+Broadcast message types: `METRIC_UPDATE`, `SLA_STATUS_CHANGED`, `SLA_BREACH`.
 
-STATUS_CHANGE
-├── slaId: string
-├── status: string (BREACHED, SUCCESS, etc)
-└── timestamp: ISO string
+## Storage
 
-BREACH_ALERT
-├── slaId: string
-├── breachType: string
-└── details: object
-```
+Data is stored in `backend/data/db.json` with atomic writes and auto-increment counters. The file is
+created automatically if missing. Set `DB_FILE_PATH` to use a different location (used by the tests).
 
-### Oracle Monitoring
+## Oracle behaviour
 
-- Monitors active SLAs every 30 seconds
-- Fetches metric data (simulated or real)
-- Submits to blockchain via smart contract
-- Listens for contract events
-- Updates frontend via WebSocket
+- Every `ORACLE_INTERVAL` ms the oracle refreshes the list of active SLAs and submits one reading per
+  active SLA, recording it in the database.
+- Every `DEADLINE_CHECK_INTERVAL` ms it settles active SLAs whose period has elapsed.
+- Readings are simulated around the SLA threshold for demonstration. Replace `generateMetricValue` in
+  `src/oracle.js` with real data sources (see `src/dataProvider.js`).
 
-### Metrics Submission
-
-- Single metric: `POST /api/metrics/submit`
-- Batch (up to 100): `POST /api/metrics/batch`
-- Validates against threshold
-- Records in database
-- Broadcasts via WebSocket
-
-### Database Storage
-
-Tables:
-- `sla_contracts` - SLA metadata
-- `metrics_data` - All metric readings
-- `sla_events` - Audit trail
-- `esp32_devices` - IoT device registry
-
-## 📊 Example Usage
-
-### Submit Single Metric
+## Docker
 
 ```bash
-curl -X POST http://localhost:3001/api/metrics/submit \
-  -H "Content-Type: application/json" \
-  -d '{
-    "slaAddress":"0x123...",
-    "metricValue":98.5
-  }'
+docker build -t parametric-sla-backend .
+docker run -p 3001:3001 --env-file .env parametric-sla-backend
 ```
-
-### Batch Submit Metrics
-
-```bash
-curl -X POST http://localhost:3001/api/metrics/batch \
-  -H "Content-Type: application/json" \
-  -d '{
-    "slaAddress":"0x123...",
-    "metrics":[95.2, 97.8, 99.1, 98.3]
-  }'
-```
-
-### Get SLA Metrics
-
-```bash
-curl http://localhost:3001/api/metrics/0x123...
-```
-
-Response:
-```json
-{
-  "slaAddress": "0x123...",
-  "metrics": [
-    {"value": 98.5, "timestamp": "2024-01-15T10:30:00Z"},
-    {"value": 97.2, "timestamp": "2024-01-15T10:31:00Z"}
-  ],
-  "compliance": 98.35,
-  "status": "ACTIVE"
-}
-```
-
-## 🔐 Configuration
-
-### Environment Variables
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `RPC_URL` | http://localhost:8545 | Ethereum RPC endpoint |
-| `ORACLE_PRIVATE_KEY` | - | Oracle account private key |
-| `SLA_FACTORY_ADDRESS` | - | Deployed SLAFactory address |
-| `ORACLE_ENABLED` | true | Enable/disable Oracle |
-| `ORACLE_INTERVAL` | 30000 | Metric check interval (ms) |
-| `DATABASE_URL` | - | PostgreSQL connection string |
-| `PORT` | 3001 | Server port |
-| `LOG_LEVEL` | info | Logging level |
-
-### Oracle Configuration
-
-In `config/oracle.config.js`:
-
-```javascript
-module.exports = {
-  interval: process.env.ORACLE_INTERVAL || 30000,
-  retryAttempts: 3,
-  retryDelay: 5000,
-  metricsPerSubmission: 5,
-  gasPrice: ethers.utils.parseUnits("20", "gwei")
-};
-```
-
-## 🗄️ Database Setup
-
-Create PostgreSQL database:
-
-```bash
-createdb sla_db
-psql sla_db < backend/db/schema.sql
-```
-
-Schema includes tables for:
-- SLA contracts
-- Metrics data
-- Events/audit log
-- ESP32 devices
-- User accounts
-
-## 📝 Logging
-
-Logs written to `backend/logs/`:
-
-- `oracle.log` - All messages
-- `oracle-error.log` - Errors only
-
-View logs:
-
-```bash
-tail -f backend/logs/oracle.log
-```
-
-## 🧪 Testing
-
-### Manual Testing
-
-1. **Create SLA** via frontend
-2. **Check Oracle** monitoring:
-   ```bash
-   curl http://localhost:3001/api/oracle/status
-   ```
-3. **Submit Metric**:
-   ```bash
-   curl -X POST http://localhost:3001/api/metrics/submit ...
-   ```
-4. **Check Dashboard** for real-time update
-
-### Unit Tests
-
-```bash
-npm run test
-npm run test:coverage
-```
-
-## 🐛 Debugging
-
-### Enable Debug Logs
-
-```bash
-DEBUG=* npm run dev
-```
-
-### Monitor WebSocket
-
-Connect test client:
-
-```javascript
-const ws = new WebSocket('ws://localhost:3001');
-ws.onmessage = (event) => {
-  console.log('Message:', JSON.parse(event.data));
-};
-```
-
-### Check Database
-
-```bash
-psql sla_db
-SELECT * FROM metrics_data LIMIT 10;
-SELECT * FROM sla_events ORDER BY created_at DESC;
-```
-
-## 🚀 Deployment
-
-### Docker
-
-```bash
-docker build -t sla-backend .
-docker run -p 3001:3001 \
-  -e RPC_URL=... \
-  -e ORACLE_PRIVATE_KEY=... \
-  sla-backend
-```
-
-### Cloud (Heroku, AWS, etc)
-
-1. Set environment variables
-2. Deploy source code
-3. PostgreSQL database (managed)
-4. Monitor logs and metrics
-
-## 📚 Learn More
-
-- [Express.js Docs](https://expressjs.com/)
-- [Ethers.js Docs](https://docs.ethers.org/)
-- [WebSocket API](https://developer.mozilla.org/en-US/docs/Web/API/WebSocket)
-- [PostgreSQL Docs](https://www.postgresql.org/docs/)

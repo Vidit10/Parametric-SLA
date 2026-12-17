@@ -1,92 +1,78 @@
-import { useEffect, useRef, useCallback } from "react";
+import { useEffect, useRef, useCallback, useMemo, useState } from "react";
 
-export const useWebSocket = (url = "ws://localhost:3001") => {
+const DEFAULT_WS_URL = import.meta.env.VITE_WS_URL || "ws://localhost:3001";
+
+/**
+ * WebSocket hook with a stable API. The returned object is memoized so it can
+ * safely be used in effect dependency arrays.
+ */
+export const useWebSocket = (url = DEFAULT_WS_URL) => {
   const wsRef = useRef(null);
-  const listenerRef = useRef(new Map());
+  const listenersRef = useRef(new Map());
+  const [connected, setConnected] = useState(false);
 
   useEffect(() => {
+    let socket;
     try {
-      wsRef.current = new WebSocket(url);
-
-      wsRef.current.onopen = () => {
-        console.log("WebSocket connected");
-      };
-
-      wsRef.current.onmessage = (event) => {
-        try {
-          const message = JSON.parse(event.data);
-          
-          // Call all listeners for this message type
-          if (listenerRef.current.has(message.type)) {
-            listenerRef.current.get(message.type).forEach(callback => {
-              callback(message);
-            });
-          }
-        } catch (error) {
-          console.error("Failed to parse WebSocket message:", error);
-        }
-      };
-
-      wsRef.current.onerror = (error) => {
-        console.error("WebSocket error:", error);
-      };
-
-      wsRef.current.onclose = () => {
-        console.log("WebSocket disconnected");
-      };
-
-      return () => {
-        if (wsRef.current) {
-          wsRef.current.close();
-        }
-      };
-    } catch (error) {
-      console.error("Failed to connect WebSocket:", error);
+      socket = new WebSocket(url);
+    } catch {
+      return undefined;
     }
+
+    wsRef.current = socket;
+
+    socket.onopen = () => setConnected(true);
+    socket.onclose = () => setConnected(false);
+    socket.onerror = () => setConnected(false);
+    socket.onmessage = (event) => {
+      try {
+        const message = JSON.parse(event.data);
+        const listeners = listenersRef.current.get(message.type);
+        if (listeners) {
+          listeners.forEach((callback) => callback(message));
+        }
+      } catch {
+        // Ignore malformed messages.
+      }
+    };
+
+    return () => {
+      socket.close();
+      wsRef.current = null;
+      setConnected(false);
+    };
   }, [url]);
 
   const send = useCallback((message) => {
-    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify(message));
+    const socket = wsRef.current;
+    if (socket && socket.readyState === WebSocket.OPEN) {
+      socket.send(JSON.stringify(message));
     }
   }, []);
 
   const subscribe = useCallback((messageType, callback) => {
-    if (!listenerRef.current.has(messageType)) {
-      listenerRef.current.set(messageType, new Set());
+    if (!listenersRef.current.has(messageType)) {
+      listenersRef.current.set(messageType, new Set());
     }
-    listenerRef.current.get(messageType).add(callback);
+    listenersRef.current.get(messageType).add(callback);
 
-    // Return unsubscribe function
     return () => {
-      listenerRef.current.get(messageType).delete(callback);
+      listenersRef.current.get(messageType)?.delete(callback);
     };
   }, []);
 
-  const subscribeToSLA = useCallback((slaAddress, userId) => {
-    send({
-      type: "SUBSCRIBE_SLA",
-      slaAddress,
-      userId,
-    });
-  }, [send]);
+  const subscribeToSLA = useCallback(
+    (slaAddress, userId) => send({ type: "SUBSCRIBE_SLA", slaAddress, userId }),
+    [send],
+  );
 
-  const unsubscribeFromSLA = useCallback((slaAddress) => {
-    send({
-      type: "UNSUBSCRIBE_SLA",
-      slaAddress,
-    });
-  }, [send]);
+  const unsubscribeFromSLA = useCallback(
+    (slaAddress) => send({ type: "UNSUBSCRIBE_SLA", slaAddress }),
+    [send],
+  );
 
-  const isConnected = useCallback(() => {
-    return wsRef.current && wsRef.current.readyState === WebSocket.OPEN;
-  }, []);
-
-  return {
-    send,
-    subscribe,
-    subscribeToSLA,
-    unsubscribeFromSLA,
-    isConnected,
-  };
+  return useMemo(
+    () => ({ connected, send, subscribe, subscribeToSLA, unsubscribeFromSLA }),
+    [connected, send, subscribe, subscribeToSLA, unsubscribeFromSLA],
+  );
 };

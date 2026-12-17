@@ -1,261 +1,152 @@
-import React, { useState, useEffect } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
+  Alert,
   Box,
+  Button,
   Card,
   CardContent,
   CardHeader,
-  Button,
-  Alert,
-  CircularProgress,
-  Typography,
-  Paper,
+  Container,
+  Divider,
   List,
   ListItem,
   ListItemIcon,
   ListItemText,
-  Divider,
+  Typography,
 } from "@mui/material";
-import {
-  CheckCircle,
-  Error as ErrorIcon,
-  HourglassEmpty,
-} from "@mui/icons-material";
+import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutline";
+import ErrorOutlineIcon from "@mui/icons-material/ErrorOutline";
+import HourglassEmptyIcon from "@mui/icons-material/HourglassEmpty";
 import contractService from "../services/contractService";
+import apiService from "../services/apiService";
+import PageHeader from "../components/PageHeader";
+import { tokens } from "../theme";
 
 export default function DiagnosticsPage() {
   const [loading, setLoading] = useState(false);
   const [results, setResults] = useState([]);
 
-  const runDiagnostics = async () => {
+  const runDiagnostics = useCallback(async () => {
     setLoading(true);
     const newResults = [];
+    const push = (step, status = "running", message) => {
+      newResults.push({ step, status, message });
+      setResults([...newResults]);
+    };
+    const complete = (message) => {
+      newResults[newResults.length - 1].status = "success";
+      newResults[newResults.length - 1].message = message;
+      setResults([...newResults]);
+    };
 
     try {
-      // Step 1: Initialize provider
-      newResults.push({
-        step: "Initialize Web3 Provider",
-        status: "running",
-      });
-      setResults([...newResults]);
+      push("Backend API");
+      await apiService.getHealth();
+      complete("Backend API is reachable");
 
+      push("Wallet provider");
       await contractService.initializeProvider();
-      newResults[0].status = "success";
-      newResults[0].message = "Connected to Hardhat network";
-      setResults([...newResults]);
+      complete("Wallet provider connected");
 
-      // Step 2: Check contract address
-      newResults.push({
-        step: "Check Contract Address",
-        status: "running",
-      });
-      setResults([...newResults]);
-
+      push("Contract address");
       const factoryAddress = contractService.getContractAddress();
-      newResults[1].status = "success";
-      newResults[1].message = `Address: ${factoryAddress}`;
-      setResults([...newResults]);
+      complete(`Factory address: ${factoryAddress}`);
 
-      // Step 3: Verify deployment
-      newResults.push({
-        step: "Verify Contract Deployment",
-        status: "running",
-      });
-      setResults([...newResults]);
-
+      push("Contract deployment");
       await contractService.verifyContractDeployment();
-      newResults[2].status = "success";
-      newResults[2].message = "Contract is deployed and callable";
-      setResults([...newResults]);
+      complete("Contract is deployed and callable");
 
-      // Step 4: Check signer
-      newResults.push({
-        step: "Check Signer",
-        status: "running",
-      });
-      setResults([...newResults]);
+      push("Signer");
+      const address = await contractService.getSignerAddress();
+      const balance = await contractService.getUserBalance(address);
+      complete(`Connected as ${address} (${balance} ETH)`);
 
-      const signer = contractService.signer;
-      if (signer) {
-        const address = await contractService.getSignerAddress();
-        newResults[3].status = "success";
-        newResults[3].message = `Connected as ${address}`;
-      } else {
-        throw new Error("No signer available");
-      }
-      setResults([...newResults]);
-
-      // All tests passed
-      newResults.push({
-        step: "All Diagnostics",
-        status: "success",
-        message: "✅ System ready for SLA creation!",
-      });
-      setResults([...newResults]);
+      push("All checks", "success", "System ready for SLA operations");
     } catch (error) {
-      const lastIndex = newResults.length - 1;
-      newResults[lastIndex].status = "error";
-      newResults[lastIndex].message = error.message;
-      
-      // Mark all subsequent steps as skipped
+      const last = newResults[newResults.length - 1];
+      if (last) {
+        last.status = "error";
+        last.message = error.message;
+      }
       newResults.push({
-        step: "Diagnostics Failed",
+        step: "Diagnostics failed",
         status: "error",
-        message: "Could not complete diagnostics. Check the console for details.",
+        message: "Fix the failing check above and run the diagnostics again.",
       });
-
       setResults([...newResults]);
     } finally {
       setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    // Auto-run diagnostics on mount
-    runDiagnostics();
   }, []);
 
+  useEffect(() => {
+    runDiagnostics();
+  }, [runDiagnostics]);
+
   const getIcon = (status) => {
-    switch (status) {
-      case "success":
-        return <CheckCircle sx={{ color: "#4caf50" }} />;
-      case "error":
-        return <ErrorIcon sx={{ color: "#f44336" }} />;
-      case "running":
-        return <HourglassEmpty sx={{ color: "#2196f3" }} />;
-      default:
-        return null;
-    }
+    if (status === "success") return <CheckCircleOutlineIcon sx={{ color: tokens.color.success }} />;
+    if (status === "error") return <ErrorOutlineIcon sx={{ color: tokens.color.error }} />;
+    return <HourglassEmptyIcon sx={{ color: tokens.color.info }} />;
   };
 
+  const hasError = results.some((r) => r.status === "error");
+
   return (
-    <Box sx={{ maxWidth: 700, mx: "auto", pt: 4, pb: 6, px: 2 }}>
-      <Card>
-        <CardHeader
-          title="System Diagnostics"
-          subheader="Verify your setup is correct"
-        />
-        <CardContent>
-          {loading && (
-            <Box sx={{ display: "flex", justifyContent: "center", py: 3 }}>
-              <CircularProgress />
-            </Box>
-          )}
-
-          {results.length > 0 && (
-            <>
-              <List>
-                {results.map((result, index) => (
-                  <Box key={index}>
-                    <ListItem>
-                      <ListItemIcon>{getIcon(result.status)}</ListItemIcon>
-                      <ListItemText
-                        primary={result.step}
-                        secondary={result.message}
-                        primaryTypographyProps={{
-                          sx: { fontWeight: result.status === "error" ? "bold" : "normal" },
-                        }}
-                      />
-                    </ListItem>
-                    {index < results.length - 1 && <Divider />}
-                  </Box>
-                ))}
-              </List>
-
-              {!loading && (
-                <Box sx={{ mt: 3 }}>
-                  <Button
-                    variant="contained"
-                    onClick={runDiagnostics}
-                    fullWidth
-                  >
-                    Run Again
-                  </Button>
-                </Box>
-              )}
-
-              {results.some((r) => r.status === "error") && (
-                <Alert severity="error" sx={{ mt: 3 }}>
-                  <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: "bold" }}>
-                    Setup Required
-                  </Typography>
-                  <Typography variant="body2" sx={{ mb: 1 }}>
-                    The contract is not deployed at the configured address. Follow these steps:
-                  </Typography>
-                  <Box component="ol" sx={{ pl: 2, mb: 1 }}>
-                    <Typography component="li" variant="body2" sx={{ mb: 0.5 }}>
-                      Open a terminal and stop Hardhat (Ctrl+C in contracts terminal)
-                    </Typography>
-                    <Typography component="li" variant="body2" sx={{ mb: 0.5 }}>
-                      Restart Hardhat: <code>npm run dev:contracts</code>
-                    </Typography>
-                    <Typography component="li" variant="body2" sx={{ mb: 0.5 }}>
-                      In another terminal, deploy: <code>cd contracts && npx hardhat run scripts/deploy.js --network localhost</code>
-                    </Typography>
-                    <Typography component="li" variant="body2" sx={{ mb: 0.5 }}>
-                      Copy the new contract address from the deployment output
-                    </Typography>
-                    <Typography component="li" variant="body2" sx={{ mb: 0.5 }}>
-                      Update <code>VITE_CONTRACT_ADDRESS</code> in <code>frontend/.env</code>
-                    </Typography>
-                    <Typography component="li" variant="body2" sx={{ mb: 0.5 }}>
-                      Reload this page (F5)
-                    </Typography>
-                  </Box>
-                  <Typography variant="caption" sx={{ fontStyle: "italic" }}>
-                    Then click "Run Again" to verify.
-                  </Typography>
-                </Alert>
-              )}
-
-              {results.some((r) => r.status === "success") && !results.some((r) => r.status === "error") && (
-                <Alert severity="success" sx={{ mt: 3 }}>
-                  ✅ All systems operational! You can now <strong>Create SLA</strong>
-                </Alert>
-              )}
-            </>
-          )}
-
-          {results.length === 0 && !loading && (
-            <Button
-              variant="contained"
-              onClick={runDiagnostics}
-              fullWidth
-            >
-              Start Diagnostics
-            </Button>
-          )}
-
-          <Paper sx={{ mt: 3, p: 2, bgcolor: "#f5f5f5" }}>
-            <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: "bold" }}>
-              💡 Troubleshooting Tips
-            </Typography>
-            <Typography variant="body2" sx={{ mb: 1 }}>
-              <strong>Contract not found:</strong> Make sure Hardhat is running on port 8545
-            </Typography>
-            <Typography variant="body2" sx={{ mb: 1 }}>
-              <strong>MetaMask network:</strong> Switch to Hardhat network (Localhost 8545)
-            </Typography>
-            <Typography variant="body2">
-              <strong>Fresh Hardhat:</strong> Always redeploy after restarting Hardhat
-            </Typography>
-          </Paper>
-
-          <Button
-            variant="outlined"
-            onClick={() => {
-              // Open browser console
-              console.log("📋 Diagnostics Summary:");
-              results.forEach((r) => {
-                console.log(`  ${r.step}: ${r.status} - ${r.message}`);
-              });
-            }}
-            fullWidth
-            sx={{ mt: 2 }}
-          >
-            View Console Logs
+    <Container maxWidth="md" sx={{ py: { xs: 3, md: 4 }, px: { xs: 2, sm: 3 } }}>
+      <PageHeader
+        title="System diagnostics"
+        description="Checks the backend, wallet, contract address and signer in one pass."
+        actions={
+          <Button variant="outlined" onClick={runDiagnostics} disabled={loading}>
+            {loading ? "Running..." : "Run again"}
           </Button>
+        }
+      />
+
+      <Card sx={{ mb: 3 }}>
+        <CardHeader title="Checks" />
+        <CardContent sx={{ pt: 1 }}>
+          <List disablePadding>
+            {results.map((result, index) => (
+              <Box key={result.step}>
+                <ListItem sx={{ px: 0 }}>
+                  <ListItemIcon sx={{ minWidth: 36 }}>{getIcon(result.status)}</ListItemIcon>
+                  <ListItemText
+                    primary={result.step}
+                    secondary={result.message}
+                    primaryTypographyProps={{ fontSize: "0.875rem", fontWeight: 600 }}
+                    secondaryTypographyProps={{ fontSize: "0.8125rem" }}
+                  />
+                </ListItem>
+                {index < results.length - 1 && <Divider />}
+              </Box>
+            ))}
+          </List>
         </CardContent>
       </Card>
-    </Box>
+
+      {hasError && (
+        <Alert severity="error" sx={{ mb: 3 }}>
+          <Typography variant="subtitle2" sx={{ mb: 1 }}>
+            Setup required
+          </Typography>
+          <Box component="ol" sx={{ pl: 2, m: 0 }}>
+            <Typography component="li" variant="body2" sx={{ mb: 0.5 }}>
+              Deploy the contracts and set <code>VITE_CONTRACT_ADDRESS</code> in <code>frontend/.env</code>.
+            </Typography>
+            <Typography component="li" variant="body2" sx={{ mb: 0.5 }}>
+              Start the backend and point <code>VITE_API_BASE_URL</code> at it.
+            </Typography>
+            <Typography component="li" variant="body2">
+              Connect MetaMask to the network configured by <code>VITE_CHAIN_ID</code>.
+            </Typography>
+          </Box>
+        </Alert>
+      )}
+
+      {!hasError && !loading && results.length > 0 && (
+        <Alert severity="success">All systems operational. You can create and manage SLAs.</Alert>
+      )}
+    </Container>
   );
 }

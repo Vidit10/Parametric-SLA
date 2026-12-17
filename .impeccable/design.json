@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-17T00:00:00.000Z",
+  "title": "Design System: Parametric SLA DApp",
+  "extensions": {
+    "colorMeta": {
+      "primary": { "role": "primary", "displayName": "Ledger Indigo", "canonical": "#4f46e5" },
+      "primary-dark": { "role": "primary", "displayName": "Deep Indigo", "canonical": "#3730a3" },
+      "primary-soft": { "role": "primary", "displayName": "Indigo Wash", "canonical": "#eef0ff" },
+      "secondary": { "role": "secondary", "displayName": "Signal Violet", "canonical": "#7c3aed" },
+      "background": { "role": "neutral", "displayName": "Canvas", "canonical": "#f5f6fa" },
+      "surface": { "role": "neutral", "displayName": "Paper", "canonical": "#ffffff" },
+      "border": { "role": "neutral", "displayName": "Hairline", "canonical": "#e4e7ee" },
+      "text": { "role": "neutral", "displayName": "Ink", "canonical": "#111827" },
+      "success": { "role": "neutral", "displayName": "Success", "canonical": "#0f9d6e" },
+      "warning": { "role": "neutral", "displayName": "Warning", "canonical": "#b45309" },
+      "error": { "role": "neutral", "displayName": "Error", "canonical": "#d92d20" },
+      "info": { "role": "neutral", "displayName": "Info", "canonical": "#2563eb" }
+    },
+    "shadows": [
+      { "name": "card", "value": "0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.06)", "purpose": "Resting card elevation." },
+      { "name": "hover", "value": "0 8px 24px rgba(16, 24, 40, 0.08)", "purpose": "Interactive card hover." },
+      { "name": "overlay", "value": "0 20px 48px rgba(16, 24, 40, 0.18)", "purpose": "Dialogs and menus." }
+    ],
+    "motion": [
+      { "name": "ease-out", "value": "cubic-bezier(0.2, 0, 0, 1)", "purpose": "State transitions (160ms)." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "600px" },
+      { "name": "md", "value": "900px" },
+      { "name": "lg", "value": "1200px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Primary action in page headers and forms.",
+      "html": "<button class=\"ds-btn-primary\">Create SLA</button>",
+      "css": ".ds-btn-primary { background: #4f46e5; color: #fff; border: none; border-radius: 10px; padding: 10px 16px; min-height: 40px; font: 600 14px 'IBM Plex Sans', sans-serif; cursor: pointer; transition: background-color 160ms ease-out; } .ds-btn-primary:hover { background: #3730a3; } .ds-btn-primary:focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; }"
+    },
+    {
+      "name": "Outlined Button",
+      "kind": "button",
+      "refersTo": "button-outlined",
+      "description": "Secondary action beside a primary action.",
+      "html": "<button class=\"ds-btn-outlined\">View my SLAs</button>",
+      "css": ".ds-btn-outlined { background: #fff; color: #111827; border: 1px solid #d3d8e3; border-radius: 10px; padding: 10px 16px; min-height: 40px; font: 600 14px 'IBM Plex Sans', sans-serif; cursor: pointer; transition: border-color 160ms ease-out, background-color 160ms ease-out; } .ds-btn-outlined:hover { border-color: #4f46e5; background: #eef0ff; } .ds-btn-outlined:focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; }"
+    },
+    {
+      "name": "Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Surface for SLA cards, stat tiles and panels.",
+      "html": "<div class=\"ds-card\"><div class=\"ds-card-title\">uptime</div><div class=\"ds-card-body\">Threshold 95 · 2 ETH escrow</div></div>",
+      "css": ".ds-card { background: #fff; border: 1px solid #e4e7ee; border-radius: 12px; padding: 20px; box-shadow: 0 1px 2px rgba(16,24,40,0.04), 0 1px 3px rgba(16,24,40,0.06); font-family: 'IBM Plex Sans', sans-serif; } .ds-card-title { font-size: 16px; font-weight: 600; color: #111827; margin-bottom: 4px; } .ds-card-body { font-size: 14px; color: #5b6472; }"
+    },
+    {
+      "name": "Status Chip",
+      "kind": "chip",
+      "refersTo": "status-chip",
+      "description": "Status pill with a dot and a label.",
+      "html": "<span class=\"ds-chip\"><span class=\"ds-chip-dot\"></span>Active</span>",
+      "css": ".ds-chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; background: #e8f7f1; color: #0f9d6e; font: 600 12px 'IBM Plex Sans', sans-serif; } .ds-chip-dot { width: 6px; height: 6px; border-radius: 50%; background: #0f9d6e; }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Single-line form input.",
+      "html": "<input class=\"ds-input\" placeholder=\"0x...\" />",
+      "css": ".ds-input { background: #fff; color: #111827; border: 1px solid #d3d8e3; border-radius: 10px; padding: 8px 12px; height: 40px; font: 400 14px 'IBM Plex Sans', sans-serif; } .ds-input:focus-visible { outline: none; border-color: #4f46e5; box-shadow: 0 0 0 1px #4f46e5; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Ledger Desk",
+    "overview": "The interface reads like a well-kept operations ledger: quiet surfaces, precise numbers, and one confident indigo accent that marks the next action. It is an Operate surface, so familiarity is a feature.",
+    "keyCharacteristics": [
+      "Light, neutral canvas with white bordered cards and 12px radii.",
+      "One indigo accent for primary actions, current selection and active state.",
+      "Semantic status pills with a dot and a label; color never carries meaning alone.",
+      "IBM Plex Sans for UI, IBM Plex Mono for addresses and data.",
+      "Persistent sidebar on desktop, temporary drawer on mobile."
+    ],
+    "rules": [
+      { "name": "The One Accent Rule", "body": "Indigo is reserved for primary actions, current selection and active state. It never fills large decorative areas inside the working UI.", "section": "colors" },
+      { "name": "The Label Plus Color Rule", "body": "Status is always a pill with a dot and a text label. Color alone never communicates state.", "section": "colors" },
+      { "name": "The Mono Is For Machines Rule", "body": "Monospace is used for addresses, hashes and numeric identifiers, never as decoration for headings or labels.", "section": "typography" },
+      { "name": "The Border First Rule", "body": "A surface is defined by its 1px hairline border before any shadow. Shadows add depth, they do not replace structure.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do keep one primary action per screen and place it in the page header.",
+      "Do show the SLA lifecycle on every SLA card and detail view.",
+      "Do use skeletons for loading and teaching empty states with a clear next action.",
+      "Do use IBM Plex Mono for addresses and hashes, and truncate long addresses in tables.",
+      "Do keep touch targets at least 40px and respect prefers-reduced-motion."
+    ],
+    "donts": [
+      "Don't use gradients or saturated fills inside the working UI; the gradient belongs to the sign-in panel and the brand mark only.",
+      "Don't convey status with color alone; always pair it with a label.",
+      "Don't nest cards or stack shadows on top of borders.",
+      "Don't use monospace for headings, labels or buttons.",
+      "Don't hide navigation on mobile without a drawer or menu alternative."
+    ]
+  }
+}

@@ -1,45 +1,42 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Box,
-  Card,
-  CardContent,
-  CardHeader,
-  Grid,
-  Button,
-  Chip,
-  Typography,
-  CircularProgress,
   Alert,
+  Box,
+  Button,
+  Card,
+  CardActions,
+  CardContent,
+  Container,
   Dialog,
-  DialogTitle,
-  DialogContent,
   DialogActions,
-  Divider,
+  DialogContent,
+  DialogTitle,
+  Grid,
   Stack,
+  Tab,
+  Tabs,
+  Typography,
 } from "@mui/material";
 import { useNavigate } from "react-router-dom";
 import { ethers } from "ethers";
+import AddCircleOutlineIcon from "@mui/icons-material/AddCircleOutline";
+import ListAltOutlinedIcon from "@mui/icons-material/ListAltOutlined";
 import apiService from "../services/apiService";
 import contractService from "../services/contractService";
 import useAuthStore from "../store/authStore";
+import { formatDateTime, isTerminalStatus } from "../utils/helpers";
+import PageHeader from "../components/PageHeader";
+import StatusChip from "../components/StatusChip";
+import LifecycleStepper from "../components/LifecycleStepper";
+import EmptyState from "../components/EmptyState";
+import ErrorState from "../components/ErrorState";
+import { CardListSkeleton } from "../components/LoadingState";
 
-const statusColorMap = {
-  CREATED: "default",
-  FUNDED: "info",
-  ACTIVE: "success",
-  BREACHED: "error",
-  SUCCESS: "success",
-  DECLINED: "warning",
-  DISPUTED: "warning",
-  RESOLVED: "warning",
-};
-
-const isOverStatus = (status) => {
-  return ["BREACHED", "SUCCESS", "DECLINED", "RESOLVED"].includes((status || "").toUpperCase());
-};
-
-const displayStatus = (status) => {
-  return isOverStatus(status) ? `OVER (${status})` : status;
+const FILTERS = {
+  all: () => true,
+  action: (sla) => ["CREATED", "FUNDED"].includes((sla.status || "").toUpperCase()),
+  active: (sla) => (sla.status || "").toUpperCase() === "ACTIVE",
+  closed: (sla) => isTerminalStatus(sla.status),
 };
 
 export default function SLAList() {
@@ -48,21 +45,20 @@ export default function SLAList() {
   const [slas, setSlas] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [filter, setFilter] = useState("all");
   const [selectedSLA, setSelectedSLA] = useState(null);
   const [history, setHistory] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [actionLoading, setActionLoading] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [slaToDelete, setSlaToDelete] = useState(null);
 
-  const userAddress = useMemo(() => {
-    return user?.address || user?.walletAddress || null;
-  }, [user]);
+  const userAddress = useMemo(() => user?.address || user?.walletAddress || null, [user]);
 
-  const loadSLAs = async () => {
+  const loadSLAs = useCallback(async () => {
     if (!token) {
-      setError("You are not authenticated. Please login again.");
+      setError("You are not authenticated. Please sign in again.");
       setLoading(false);
       return;
     }
@@ -73,16 +69,21 @@ export default function SLAList() {
       setSlas(result.slas || []);
       setError(null);
     } catch (err) {
-      console.error("Failed to load SLAs:", err);
       setError(err.message || "Failed to load SLAs. Please try again.");
     } finally {
       setLoading(false);
     }
-  };
+  }, [token]);
 
   useEffect(() => {
     loadSLAs();
-  }, [token]);
+  }, [loadSLAs]);
+
+  const isProviderForSla = (sla) =>
+    !!userAddress && (sla.provider_address || "").toLowerCase() === userAddress.toLowerCase();
+
+  const isCustomerForSla = (sla) =>
+    !!userAddress && (sla.client_address || "").toLowerCase() === userAddress.toLowerCase();
 
   const openDetails = async (sla) => {
     setSelectedSLA(sla);
@@ -91,417 +92,333 @@ export default function SLAList() {
     try {
       const result = await apiService.getSLAHistory(token, sla.sla_address);
       setHistory(result.history || []);
-    } catch (err) {
-      console.error("Failed to load SLA history:", err);
+    } catch {
       setHistory([]);
     } finally {
       setHistoryLoading(false);
     }
   };
 
-  const isProviderForSla = (sla) => {
-    if (!userAddress) {
-      return false;
-    }
-    return (sla.provider_address || "").toLowerCase() === userAddress.toLowerCase();
-  };
-
-  const isCustomerForSla = (sla) => {
-    if (!userAddress) {
-      return false;
-    }
-    return (sla.client_address || "").toLowerCase() === userAddress.toLowerCase();
-  };
-
-  const handleDeleteSLA = async (slaAddress) => {
-    if (!slas || !Array.isArray(slas)) {
-      setError("SLA list is not available. Please refresh the page.");
-      return;
+  const resolveAddressIfNeeded = async (sla) => {
+    if (ethers.isAddress(sla.sla_address)) {
+      return sla.sla_address;
     }
 
     try {
-      setDeleteLoading(true);
-      const response = await fetch(`${import.meta.env.VITE_API_BASE_URL || "http://localhost:3001"}/api/sla/${slaAddress}`, {
-        method: "DELETE",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || "Failed to delete SLA");
-      }
-
-      // Remove from UI - with safety check
-      setSlas((prevSlas) => {
-        if (!prevSlas || !Array.isArray(prevSlas)) {
-          return prevSlas;
-        }
-        return prevSlas.filter((s) => s.sla_address !== slaAddress);
-      });
-      
-      setError(null);
-      setDeleteConfirmOpen(false);
-      setSlaToDelete(null);
+      const resolved = await apiService.resolveSLAAddress(token, sla.id, sla.transaction_hash || null);
+      return resolved.slaAddress;
     } catch (err) {
-      console.error("Failed to delete SLA:", err);
-      setError(err.message || "Failed to delete SLA");
-    } finally {
-      setDeleteLoading(false);
+      if (err.message.includes("not found")) {
+        return contractService.resolveSLAAddressFromChain(sla);
+      }
+      throw err;
     }
-  };
-
-  const openDeleteConfirm = (sla) => {
-    setSlaToDelete(sla);
-    setDeleteConfirmOpen(true);
   };
 
   const handleAcceptSLA = async (sla) => {
     try {
-      setDeleteLoading(true);
-
-      let targetSlaAddress = sla.sla_address;
-
-      if (!ethers.isAddress(targetSlaAddress)) {
-        if (!sla.id) {
-          throw new Error("SLA record ID missing; cannot resolve contract address.");
-        }
-
-        const resolveResponse = await fetch(
-          `${import.meta.env.VITE_API_BASE_URL || "http://localhost:3001"}/api/sla/resolve-address`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify({
-              recordId: sla.id,
-              transactionHash: sla.transaction_hash || null,
-            }),
-          }
-        );
-
-        if (!resolveResponse.ok) {
-          const errorData = await resolveResponse.json().catch(() => ({}));
-          if (resolveResponse.status === 404) {
-            targetSlaAddress = await contractService.resolveSLAAddressFromChain(sla);
-          } else {
-            throw new Error(errorData.error || "Could not resolve deployed contract address yet");
-          }
-        }
-
-        if (resolveResponse.ok) {
-          const resolved = await resolveResponse.json();
-          targetSlaAddress = resolved.slaAddress;
-        }
-
-        if (!ethers.isAddress(targetSlaAddress)) {
-          throw new Error("Resolved SLA address is invalid");
-        }
-      }
-
-      if ((sla.provider_address || "").toLowerCase() !== (userAddress || "").toLowerCase()) {
-        throw new Error(`Wrong wallet connected. Please switch to provider wallet ${sla.provider_address}.`);
-      }
-      
-      console.log("📋 Accepting SLA - Depositing provider stake:", sla.provider_stake, "ETH");
-      
-      // First, deposit the provider stake to the contract
-      const tx = await contractService.depositProviderStake(targetSlaAddress, sla.provider_stake);
-      console.log("✅ Provider stake deposited:", tx);
-
-      // Then record the acceptance event in backend
-      const response = await fetch(`${import.meta.env.VITE_API_BASE_URL || "http://localhost:3001"}/api/sla/events`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          slaAddress: targetSlaAddress,
-          eventType: "PROVIDER_ACCEPTED",
-          provider: userAddress,
-          client: sla.client_address,
-        }),
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || "Failed to accept SLA");
-      }
-
-      // Refresh from backend so status/actions always match source of truth
-      await loadSLAs();
-
+      setActionLoading(true);
       setError(null);
+      const targetSlaAddress = await resolveAddressIfNeeded(sla);
+      if (!isProviderForSla(sla)) {
+        throw new Error(`Wrong wallet connected. Switch to the provider wallet ${sla.provider_address}.`);
+      }
+      await contractService.depositProviderStake(targetSlaAddress, sla.provider_stake);
+      await loadSLAs();
     } catch (err) {
-      console.error("❌ Failed to accept SLA:", err);
       setError(err.message || "Failed to accept SLA");
     } finally {
-      setDeleteLoading(false);
+      setActionLoading(false);
     }
   };
 
   const handleDeclineSLA = async (sla) => {
-    if (!window.confirm("Are you sure you want to decline this SLA?")) {
+    if (!window.confirm("Decline this SLA? The client's escrow deposit will be refunded.")) {
       return;
     }
-
     try {
-      setDeleteLoading(true);
-      const response = await fetch(`${import.meta.env.VITE_API_BASE_URL || "http://localhost:3001"}/api/sla/events`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          slaAddress: sla.sla_address,
-          eventType: "PROVIDER_DECLINED",
-          provider: userAddress,
-          client: sla.client_address,
-        }),
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || "Failed to decline SLA");
-      }
-
-      // Update SLA status in UI - with safety check
-      setSlas((prevSlas) => {
-        if (!prevSlas || !Array.isArray(prevSlas)) {
-          return prevSlas;
-        }
-        return prevSlas.map((s) =>
-          s.sla_address === sla.sla_address ? { ...s, status: "DECLINED" } : s
-        );
-      });
+      setActionLoading(true);
+      setError(null);
+      const targetSlaAddress = await resolveAddressIfNeeded(sla);
+      await contractService.declineSLA(targetSlaAddress);
+      await loadSLAs();
     } catch (err) {
-      console.error("Failed to decline SLA:", err);
       setError(err.message || "Failed to decline SLA");
     } finally {
-      setDeleteLoading(false);
+      setActionLoading(false);
     }
   };
 
-  if (loading) {
-    return (
-      <Box sx={{ display: "flex", justifyContent: "center", pt: 8 }}>
-        <CircularProgress />
-      </Box>
-    );
-  }
+  const handleDeleteSLA = async (slaAddress) => {
+    try {
+      setActionLoading(true);
+      await apiService.deleteSLA(token, slaAddress);
+      setSlas((prev) => prev.filter((s) => s.sla_address !== slaAddress));
+      setDeleteConfirmOpen(false);
+      setSlaToDelete(null);
+      setError(null);
+    } catch (err) {
+      setError(err.message || "Failed to delete SLA");
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const visibleSLAs = useMemo(() => slas.filter(FILTERS[filter]), [slas, filter]);
 
   return (
-    <Box sx={{ p: 3 }}>
-      <Box sx={{ mb: 3, display: "flex", justifyContent: "space-between" }}>
-        <Box>
-          <Typography variant="h4">My SLAs</Typography>
-          <Typography variant="body2" color="textSecondary">
-            Role: {role || "client"} {user?.identity ? `• Identity: ${user.identity}` : ""}
-          </Typography>
-        </Box>
-        <Button
-          variant="contained"
-          color="primary"
-          onClick={() => navigate("/create-sla")}
-        >
-          Create New SLA
-        </Button>
-      </Box>
+    <Container maxWidth="lg" sx={{ py: { xs: 3, md: 4 }, px: { xs: 2, sm: 3 } }}>
+      <PageHeader
+        title="My SLAs"
+        description={`Signed in as ${role || "client"}${user?.identity ? ` · ${user.identity}` : ""}. Filter by state to focus on what needs attention.`}
+        actions={
+          <Button variant="contained" startIcon={<AddCircleOutlineIcon />} onClick={() => navigate("/create-sla")}>
+            Create SLA
+          </Button>
+        }
+      />
 
-      {error && (
-        <Alert severity="error" sx={{ mb: 2 }}>
-          {error}
-        </Alert>
-      )}
+      {error && <ErrorState message={error} onRetry={loadSLAs} />}
 
-      {slas.length === 0 ? (
-        <Card>
-          <CardContent sx={{ textAlign: "center", py: 5 }}>
-            <Typography color="textSecondary" sx={{ mb: 2 }}>
-              No SLAs found for this wallet yet.
-            </Typography>
-            <Button variant="outlined" onClick={loadSLAs}>
-              Refresh
-            </Button>
-          </CardContent>
-        </Card>
+      {loading ? (
+        <CardListSkeleton count={4} />
+      ) : slas.length === 0 ? (
+        <EmptyState
+          icon={<ListAltOutlinedIcon />}
+          title="No SLAs for this wallet"
+          description="Create an SLA as a client, or ask a client to name your wallet as the provider. Agreements you take part in appear here."
+          actionLabel="Create your first SLA"
+          onAction={() => navigate("/create-sla")}
+        />
       ) : (
-        <Grid container spacing={2}>
-          {slas.map((sla) => (
-            <Grid item xs={12} md={6} key={sla.id || sla.sla_address}>
-              <Card
-                sx={{
-                  transition: "transform 0.2s, boxShadow 0.2s",
-                  "&:hover": {
-                    transform: "translateY(-4px)",
-                    boxShadow: "0 12px 24px rgba(0,0,0,0.15)",
-                  },
-                }}
-              >
-                <CardHeader
-                  title={`${sla.metric_name || "Metric"} SLA`}
-                  subheader={`Threshold: ${sla.threshold} ${sla.metric_unit || ""}`}
-                  action={
-                    <Chip
-                      label={displayStatus(sla.status)}
-                      color={statusColorMap[sla.status] || "default"}
-                      size="small"
-                    />
-                  }
-                />
-                <CardContent>
-                  <Grid container spacing={2} sx={{ mb: 2 }}>
-                    <Grid item xs={6}>
-                      <Typography variant="caption" color="textSecondary">
-                        Payment
-                      </Typography>
-                      <Typography variant="h6">{sla.payment_amount} ETH</Typography>
-                    </Grid>
-                    <Grid item xs={6}>
-                      <Typography variant="caption" color="textSecondary">
-                        Provider Stake
-                      </Typography>
-                      <Typography variant="h6">{sla.provider_stake} ETH</Typography>
-                    </Grid>
-                  </Grid>
+        <>
+          <Tabs
+            value={filter}
+            onChange={(_, value) => setFilter(value)}
+            sx={{ mb: 2.5, borderBottom: 1, borderColor: "divider", minHeight: 40 }}
+            aria-label="Filter SLAs by state"
+          >
+            <Tab value="all" label={`All (${slas.length})`} sx={{ minHeight: 40 }} />
+            <Tab
+              value="action"
+              label={`Needs action (${slas.filter(FILTERS.action).length})`}
+              sx={{ minHeight: 40 }}
+            />
+            <Tab value="active" label={`Active (${slas.filter(FILTERS.active).length})`} sx={{ minHeight: 40 }} />
+            <Tab value="closed" label={`Closed (${slas.filter(FILTERS.closed).length})`} sx={{ minHeight: 40 }} />
+          </Tabs>
 
-                  <Typography variant="caption" color="textSecondary" sx={{ display: "block" }}>
-                    SLA: {sla.sla_address}
-                  </Typography>
-                  <Typography variant="caption" color="textSecondary" sx={{ display: "block" }}>
-                    Client: {sla.client_address}
-                  </Typography>
-                  <Typography variant="caption" color="textSecondary" sx={{ display: "block" }}>
-                    Provider: {sla.provider_address}
-                  </Typography>
+          {visibleSLAs.length === 0 ? (
+            <EmptyState
+              icon={<ListAltOutlinedIcon />}
+              title="Nothing in this view"
+              description="No SLAs match the selected filter. Switch back to All to see every agreement."
+              actionLabel="Show all SLAs"
+              onAction={() => setFilter("all")}
+            />
+          ) : (
+            <Grid container spacing={2}>
+              {visibleSLAs.map((sla) => {
+                const status = (sla.status || "").toUpperCase();
+                const isProvider = isProviderForSla(sla);
+                const isClient = isCustomerForSla(sla);
+                const canRespond = isProvider && ["CREATED", "FUNDED"].includes(status);
 
-                  <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
-                    {isCustomerForSla(sla) && <Chip label="You are customer" size="small" color="primary" />}
-                    {isProviderForSla(sla) && <Chip label="You are company/provider" size="small" color="secondary" />}
-                  </Stack>
+                return (
+                  <Grid item xs={12} md={6} key={sla.id || sla.sla_address}>
+                    <Card sx={{ height: "100%", display: "flex", flexDirection: "column" }}>
+                      <CardContent sx={{ flex: 1 }}>
+                        <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 1 }}>
+                          <Box sx={{ minWidth: 0 }}>
+                            <Typography variant="h6" noWrap>
+                              {sla.metric_name || "Metric"} SLA
+                            </Typography>
+                            <Typography variant="caption" color="text.secondary">
+                              Threshold {sla.threshold} · {formatDateTime(sla.created_at)}
+                            </Typography>
+                          </Box>
+                          <StatusChip status={status} />
+                        </Box>
 
-                  <Box sx={{ mt: 3, display: "flex", gap: 1, flexWrap: "wrap" }}>
-                    <Button
-                      variant="outlined"
-                      size="small"
-                      onClick={() => openDetails(sla)}
-                      sx={{ flex: "1 1 auto" }}
-                    >
-                      View More
-                    </Button>
-                    <Button
-                      variant="contained"
-                      size="small"
-                      onClick={() => navigate(`/sla/${sla.sla_address}/metrics`)}
-                      sx={{ flex: "1 1 auto" }}
-                    >
-                      Metrics
-                    </Button>
-                    {isCustomerForSla(sla) && (sla.status === "CREATED" || sla.status === "DECLINED") && (
-                      <Button
-                        variant="outlined"
-                        color="error"
-                        size="small"
-                        onClick={() => openDeleteConfirm(sla)}
-                        disabled={deleteLoading}
-                        sx={{ flex: "1 1 auto" }}
-                      >
-                        Delete
-                      </Button>
-                    )}
-                    {isProviderForSla(sla) && ["CREATED", "FUNDED"].includes((sla.status || "").toUpperCase()) && (
-                      <>
-                        <Button
-                          variant="contained"
-                          color="success"
-                          size="small"
-                          onClick={() => handleAcceptSLA(sla)}
-                          disabled={deleteLoading}
-                          sx={{ flex: "1 1 auto" }}
-                        >
-                          Accept
+                        <Box sx={{ my: 2.5 }}>
+                          <LifecycleStepper status={status} />
+                        </Box>
+
+                        <Grid container spacing={1.5}>
+                          <Grid item xs={6}>
+                            <Typography variant="caption" color="text.secondary">
+                              Client payment
+                            </Typography>
+                            <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                              {sla.payment_amount} ETH
+                            </Typography>
+                          </Grid>
+                          <Grid item xs={6}>
+                            <Typography variant="caption" color="text.secondary">
+                              Provider stake
+                            </Typography>
+                            <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                              {sla.provider_stake} ETH
+                            </Typography>
+                          </Grid>
+                          <Grid item xs={12}>
+                            <Typography variant="caption" color="text.secondary">
+                              Contract
+                            </Typography>
+                            <Typography variant="body2" className="mono" noWrap>
+                              {sla.sla_address}
+                            </Typography>
+                          </Grid>
+                        </Grid>
+
+                        {(isClient || isProvider) && (
+                          <Stack direction="row" spacing={1} sx={{ mt: 1.5 }}>
+                            {isClient && (
+                              <Typography variant="caption" color="text.secondary">
+                                You are the client
+                              </Typography>
+                            )}
+                            {isProvider && (
+                              <Typography variant="caption" color="text.secondary">
+                                You are the provider
+                              </Typography>
+                            )}
+                          </Stack>
+                        )}
+                      </CardContent>
+
+                      <CardActions sx={{ px: 2.5, pb: 2.5, pt: 0, gap: 1, flexWrap: "wrap" }}>
+                        <Button size="small" variant="outlined" onClick={() => openDetails(sla)}>
+                          Details
                         </Button>
                         <Button
+                          size="small"
                           variant="outlined"
-                          color="error"
-                          size="small"
-                          onClick={() => handleDeclineSLA(sla)}
-                          disabled={deleteLoading}
-                          sx={{ flex: "1 1 auto" }}
+                          onClick={() => navigate(`/sla/${sla.sla_address}/metrics`)}
                         >
-                          Decline
+                          Metrics
                         </Button>
-                      </>
-                    )}
-                  </Box>
-                </CardContent>
-              </Card>
+                        {isClient && ["CREATED", "DECLINED"].includes(status) && (
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            color="error"
+                            disabled={actionLoading}
+                            onClick={() => {
+                              setSlaToDelete(sla);
+                              setDeleteConfirmOpen(true);
+                            }}
+                          >
+                            Delete
+                          </Button>
+                        )}
+                        {canRespond && (
+                          <>
+                            <Button
+                              size="small"
+                              variant="contained"
+                              color="success"
+                              disabled={actionLoading}
+                              onClick={() => handleAcceptSLA(sla)}
+                            >
+                              Accept &amp; stake
+                            </Button>
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              color="error"
+                              disabled={actionLoading}
+                              onClick={() => handleDeclineSLA(sla)}
+                            >
+                              Decline
+                            </Button>
+                          </>
+                        )}
+                      </CardActions>
+                    </Card>
+                  </Grid>
+                );
+              })}
             </Grid>
-          ))}
-        </Grid>
+          )}
+        </>
       )}
 
-      <Dialog
-        open={detailsOpen}
-        onClose={() => setDetailsOpen(false)}
-        maxWidth="md"
-        fullWidth
-      >
-        <DialogTitle>SLA Details & History</DialogTitle>
+      <Dialog open={detailsOpen} onClose={() => setDetailsOpen(false)} maxWidth="md" fullWidth>
+        <DialogTitle>SLA details and history</DialogTitle>
         <DialogContent>
           {selectedSLA && (
             <Box sx={{ pt: 1 }}>
-              <Typography variant="body2" sx={{ mb: 1 }}>
-                <strong>Address:</strong> {selectedSLA.sla_address}
-              </Typography>
-              <Typography variant="body2" sx={{ mb: 1 }}>
-                <strong>Status:</strong> {selectedSLA.status}
-              </Typography>
-              <Typography variant="body2" sx={{ mb: 1 }}>
-                <strong>Metric:</strong> {selectedSLA.metric_name}
-              </Typography>
-              <Typography variant="body2" sx={{ mb: 1 }}>
-                <strong>Threshold:</strong> {selectedSLA.threshold} {selectedSLA.metric_unit}
-              </Typography>
-              <Typography variant="body2" sx={{ mb: 2 }}>
-                <strong>Created At:</strong> {new Date(selectedSLA.created_at).toLocaleString()}
-              </Typography>
+              <Grid container spacing={1.5} sx={{ mb: 2 }}>
+                <Grid item xs={12} sm={6}>
+                  <Typography variant="caption" color="text.secondary">
+                    Contract
+                  </Typography>
+                  <Typography variant="body2" className="mono" sx={{ wordBreak: "break-all" }}>
+                    {selectedSLA.sla_address}
+                  </Typography>
+                </Grid>
+                <Grid item xs={6} sm={3}>
+                  <Typography variant="caption" color="text.secondary">
+                    Status
+                  </Typography>
+                  <Box sx={{ mt: 0.5 }}>
+                    <StatusChip status={selectedSLA.status} />
+                  </Box>
+                </Grid>
+                <Grid item xs={6} sm={3}>
+                  <Typography variant="caption" color="text.secondary">
+                    Threshold
+                  </Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                    {selectedSLA.threshold}
+                  </Typography>
+                </Grid>
+                <Grid item xs={12}>
+                  <Typography variant="caption" color="text.secondary">
+                    Created
+                  </Typography>
+                  <Typography variant="body2">{formatDateTime(selectedSLA.created_at)}</Typography>
+                </Grid>
+              </Grid>
 
-              <Divider sx={{ my: 2 }} />
-              <Typography variant="h6" sx={{ mb: 1 }}>
-                Event Logs
+              <Typography variant="subtitle2" sx={{ mb: 1 }}>
+                Event log
               </Typography>
 
               {historyLoading ? (
-                <CircularProgress size={20} />
+                <Typography variant="body2" color="text.secondary">
+                  Loading events...
+                </Typography>
               ) : history.length === 0 ? (
-                <Typography variant="body2" color="textSecondary">
-                  No past logs found for this SLA.
+                <Typography variant="body2" color="text.secondary">
+                  No events recorded for this SLA yet.
                 </Typography>
               ) : (
                 <Stack spacing={1}>
                   {history.map((item, index) => (
-                    <Card key={`${item.timestamp}-${index}`} variant="outlined">
-                      <CardContent sx={{ py: 1.5, "&:last-child": { pb: 1.5 } }}>
-                        <Typography variant="body2">
-                          <strong>{item.event}</strong>
+                    <Box
+                      key={`${item.timestamp}-${index}`}
+                      sx={{
+                        p: 1.5,
+                        borderRadius: 2,
+                        border: "1px solid",
+                        borderColor: "divider",
+                        backgroundColor: "background.default",
+                      }}
+                    >
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                        {item.event}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
+                        {formatDateTime(item.timestamp)}
+                      </Typography>
+                      {item.details && (
+                        <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
+                          {typeof item.details === "string" ? item.details : JSON.stringify(item.details)}
                         </Typography>
-                        <Typography variant="caption" color="textSecondary" sx={{ display: "block" }}>
-                          {new Date(item.timestamp).toLocaleString()}
-                        </Typography>
-                        {item.details && (
-                          <Typography variant="caption" color="textSecondary" sx={{ display: "block" }}>
-                            {typeof item.details === "string" ? item.details : JSON.stringify(item.details)}
-                          </Typography>
-                        )}
-                      </CardContent>
-                    </Card>
+                      )}
+                    </Box>
                   ))}
                 </Stack>
               )}
@@ -513,7 +430,6 @@ export default function SLAList() {
         </DialogActions>
       </Dialog>
 
-      {/* Delete Confirmation Dialog */}
       <Dialog
         open={deleteConfirmOpen}
         onClose={() => {
@@ -523,65 +439,30 @@ export default function SLAList() {
         maxWidth="sm"
         fullWidth
       >
-        <DialogTitle sx={{ color: "error.main", fontWeight: "bold" }}>
-          ⚠️ Delete SLA - Please Review
-        </DialogTitle>
+        <DialogTitle>Delete SLA record</DialogTitle>
         <DialogContent>
-          <Box sx={{ mt: 2 }}>
-            <Alert severity="warning" sx={{ mb: 2 }}>
-              <Typography variant="body2" sx={{ fontWeight: "bold", mb: 1 }}>
-                Important: Please verify all values before deleting
+          {slaToDelete && (
+            <Box sx={{ pt: 1 }}>
+              <Alert severity="warning" sx={{ mb: 2 }}>
+                This removes the record from the application database. On-chain state and gas costs are not
+                affected.
+              </Alert>
+              <Typography variant="body2">
+                <strong>Metric:</strong> {slaToDelete.metric_name}
               </Typography>
               <Typography variant="body2">
-                Once deleted, this SLA cannot be recovered. You can recreate it later if needed.
+                <strong>Threshold:</strong> {slaToDelete.threshold}
               </Typography>
-            </Alert>
-
-            {slaToDelete && (
-              <Card variant="outlined" sx={{ mb: 2, bgcolor: "#f5f5f5" }}>
-                <CardContent>
-                  <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: "bold" }}>
-                    SLA Details to Delete:
-                  </Typography>
-                  <Typography variant="body2" sx={{ mb: 0.5 }}>
-                    <strong>Metric:</strong> {slaToDelete.metric_name}
-                  </Typography>
-                  <Typography variant="body2" sx={{ mb: 0.5 }}>
-                    <strong>Threshold:</strong> {slaToDelete.threshold} {slaToDelete.metric_unit}
-                  </Typography>
-                  <Typography variant="body2" sx={{ mb: 0.5 }}>
-                    <strong>Payment:</strong> {slaToDelete.payment_amount} ETH
-                  </Typography>
-                  <Typography variant="body2" sx={{ mb: 0.5 }}>
-                    <strong>Provider:</strong> {slaToDelete.provider_address}
-                  </Typography>
-                  <Typography variant="body2">
-                    <strong>Status:</strong> {slaToDelete.status}
-                  </Typography>
-                </CardContent>
-              </Card>
-            )}
-
-            <Alert severity="info" sx={{ mb: 2 }}>
               <Typography variant="body2">
-                ℹ️ <strong>Note:</strong> Gas fees will NOT be refunded even after deletion. Any transaction costs incurred during creation are final.
+                <strong>Payment:</strong> {slaToDelete.payment_amount} ETH
               </Typography>
-            </Alert>
-
-            <Box sx={{ p: 2, bgcolor: "#fff3cd", border: "1px solid #ffc107", borderRadius: 1 }}>
-              <Typography variant="body2" sx={{ fontWeight: "bold", mb: 1 }}>
-                You understand that:
-              </Typography>
-              <Typography variant="body2" component="div" sx={{ ml: 1 }}>
-                ✓ This SLA will be permanently deleted<br />
-                ✓ Gas fees are non-refundable<br />
-                ✓ You can create a new SLA anytime<br />
-                ✓ All associated data will be removed
+              <Typography variant="body2">
+                <strong>Status:</strong> {slaToDelete.status}
               </Typography>
             </Box>
-          </Box>
+          )}
         </DialogContent>
-        <DialogActions sx={{ p: 2, gap: 1 }}>
+        <DialogActions>
           <Button
             onClick={() => {
               setDeleteConfirmOpen(false);
@@ -595,12 +476,12 @@ export default function SLAList() {
             onClick={() => slaToDelete && handleDeleteSLA(slaToDelete.sla_address)}
             variant="contained"
             color="error"
-            disabled={deleteLoading}
+            disabled={actionLoading}
           >
-            {deleteLoading ? "Deleting..." : "Yes, Delete This SLA"}
+            {actionLoading ? "Deleting..." : "Delete SLA"}
           </Button>
         </DialogActions>
       </Dialog>
-    </Box>
+    </Container>
   );
 }

@@ -1,17 +1,14 @@
-import logger from "../utils/logger.js";
+import logger from "../logger.js";
 
 const errorHandler = (err, req, res, next) => {
-  logger.error(`Error: ${err.message}`);
-  logger.error(err.stack);
+  logger.error(`Unhandled error on ${req.method} ${req.path}: ${err.message}`);
 
-  // Default error
-  let statusCode = 500;
-  let message = "Internal server error";
+  let statusCode = err.status || 500;
+  let message = err.message || "Internal server error";
 
-  // Handle specific error types
   if (err.name === "ValidationError") {
     statusCode = 400;
-    message = "Validation error";
+    message = err.message || "Validation error";
   } else if (err.name === "UnauthorizedError") {
     statusCode = 401;
     message = "Unauthorized";
@@ -25,7 +22,7 @@ const errorHandler = (err, req, res, next) => {
 
   res.status(statusCode).json({
     error: message,
-    details: process.env.NODE_ENV === "development" ? err.message : undefined,
+    timestamp: new Date().toISOString(),
   });
 };
 

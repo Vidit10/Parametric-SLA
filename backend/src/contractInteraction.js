@@ -1,208 +1,139 @@
 import { ethers } from "ethers";
 import config from "../config/oracle.config.js";
 import logger from "./logger.js";
+import {
+  getProvider,
+  getOracleSigner,
+  getFactoryContract,
+  getSLAContract,
+  statusLabel,
+} from "./blockchain.js";
 
+/**
+ * Thin wrapper around ethers.js used by the oracle process.
+ */
 class ContractInteraction {
   constructor() {
     this.provider = null;
     this.signer = null;
-    this.slaFactory = null;
-    this.activeWatchers = new Map();
+    this.factory = null;
+    this.watchers = new Map();
   }
 
-  /**
-   * Initialize connection to blockchain
-   */
   async initialize() {
-    try {
-      logger.info("Initializing blockchain connection...");
-
-      this.provider = new ethers.JsonRpcProvider(config.rpcUrl);
-      this.signer = new ethers.Wallet(config.privateKey, this.provider);
-
-      logger.info(`Oracle signer address: ${this.signer.address}`);
-
-      // Get SLAFactory contract
-      await this.getSLAFactoryContract();
-
-      logger.info("Blockchain connection initialized successfully");
-    } catch (error) {
-      logger.error(`Failed to initialize blockchain: ${error.message}`);
-      throw error;
+    if (!config.privateKey) {
+      throw new Error("ORACLE_PRIVATE_KEY is not configured");
     }
-  }
-
-  /**
-   * Get SLAFactory contract instance
-   */
-  async getSLAFactoryContract() {
-    if (this.slaFactory) return this.slaFactory;
-
-    try {
-      const abi = [
-        "function getDeployedSLAs() public view returns (address[])",
-        "function getSLACount() public view returns (uint256)",
-        "event SLADeployed(address indexed slaAddress, address indexed client, address indexed provider)",
-      ];
-
-      this.slaFactory = new ethers.Contract(
-        config.slaFactoryAddress,
-        abi,
-        this.signer,
-      );
-
-      logger.info(`SLAFactory connected: ${config.slaFactoryAddress}`);
-      return this.slaFactory;
-    } catch (error) {
-      logger.error(`Failed to get SLAFactory contract: ${error.message}`);
-      throw error;
+    if (!config.slaFactoryAddress || !ethers.isAddress(config.slaFactoryAddress)) {
+      throw new Error("SLA_FACTORY_ADDRESS is not configured or invalid");
     }
+
+    this.provider = getProvider();
+    this.signer = getOracleSigner();
+    this.factory = getFactoryContract(this.signer);
+
+    const network = await this.provider.getNetwork();
+    logger.info(`Connected to ${network.name} (chain id ${network.chainId})`);
+    logger.info(`Oracle signer: ${this.signer.address}`);
+    logger.info(`SLAFactory: ${config.slaFactoryAddress}`);
   }
 
-  /**
-   * Get SLA contract instance
-   */
-  getSLAContract(slaAddress) {
-    const abi = [
-      "function updateMetric(uint256 _value) public",
-      "function checkDeadline() public",
-      "function getSLADetails() public view returns (address, address, string, uint256, uint256, uint256)",
-      "function getBalance() public view returns (uint256)",
-      "event MetricUpdated(uint256 value)",
-      "event SLABreached(string reason)",
-      "event SLASucceeded()",
-    ];
-
-    return new ethers.Contract(slaAddress, abi, this.signer);
+  async getBalance() {
+    const balance = await this.provider.getBalance(this.signer.address);
+    return ethers.formatEther(balance);
   }
 
-  /**
-   * Submit metric to SLA contract
-   */
-  async submitMetric(slaAddress, metricValue) {
-    try {
-      logger.info(`Submitting metric ${metricValue} to SLA ${slaAddress}`);
+  async getContractBalance(slaAddress) {
+    const contract = getSLAContract(slaAddress, this.provider);
+    const balance = await contract.getBalance();
+    return ethers.formatEther(balance);
+  }
 
-      const slaContract = this.getSLAContract(slaAddress);
-      const tx = await slaContract.updateMetric(Math.floor(metricValue));
-
-      const receipt = await tx.wait();
-
-      logger.info(`Metric submitted successfully. Tx: ${receipt.hash}`);
-      return receipt;
-    } catch (error) {
-      logger.error(`Failed to submit metric: ${error.message}`);
-      throw error;
+  async getAllSLAs() {
+    if (!this.factory) {
+      this.factory = getFactoryContract(this.signer);
     }
+    return this.factory.getDeployedSLAs();
   }
 
-  /**
-   * Get all active SLA contracts
-   */
-  async getActiveSLAs() {
-    try {
-      if (!this.slaFactory) {
-        await this.getSLAFactoryContract();
-      }
-
-      const slaAddresses = await this.slaFactory.getDeployedSLAs();
-      logger.info(`Found ${slaAddresses.length} SLA contracts`);
-
-      return slaAddresses;
-    } catch (error) {
-      logger.error(`Failed to get active SLAs: ${error.message}`);
-      return [];
-    }
-  }
-
-  /**
-   * Get SLA details
-   */
   async getSLADetails(slaAddress) {
     try {
-      const contract = this.getSLAContract(slaAddress);
-      const details = await contract.getSLADetails();
+      const contract = getSLAContract(slaAddress, this.provider);
+      const [details, startTime, duration, clientPayment, providerStake] = await Promise.all([
+        contract.getSLADetails(),
+        contract.startTime(),
+        contract.duration(),
+        contract.clientPayment(),
+        contract.providerStake(),
+      ]);
 
       return {
         client: details[0],
         provider: details[1],
         metric: details[2],
-        threshold: details[3],
-        currentValue: details[4],
-        status: details[5],
+        threshold: Number(details[3]),
+        currentValue: Number(details[4]),
+        status: Number(details[5]),
+        statusLabel: statusLabel(details[5]),
+        startTime: Number(startTime),
+        duration: Number(duration),
+        clientPayment: ethers.formatEther(clientPayment),
+        providerStake: ethers.formatEther(providerStake),
       };
     } catch (error) {
-      logger.error(`Failed to get SLA details: ${error.message}`);
+      logger.error(`Failed to read SLA ${slaAddress}: ${error.message}`);
       return null;
     }
   }
 
-  /**
-   * Watch SLA events
-   */
+  async submitMetric(slaAddress, metricValue) {
+    const contract = getSLAContract(slaAddress, this.signer);
+    const tx = await contract.updateMetric(Math.floor(metricValue));
+    const receipt = await tx.wait();
+    logger.info(`Metric ${metricValue} submitted to ${slaAddress} (tx ${receipt.hash})`);
+    return receipt;
+  }
+
+  async checkDeadline(slaAddress) {
+    const contract = getSLAContract(slaAddress, this.signer);
+    const tx = await contract.checkDeadline();
+    const receipt = await tx.wait();
+    logger.info(`Deadline settlement executed for ${slaAddress} (tx ${receipt.hash})`);
+    return receipt;
+  }
+
   watchSLAEvents(slaAddress, callback) {
-    try {
-      const contract = this.getSLAContract(slaAddress);
-
-      contract.on("MetricUpdated", (value) => {
-        callback({ type: "MetricUpdated", value: value.toString() });
-      });
-
-      contract.on("SLABreached", (reason) => {
-        callback({ type: "SLABreached", reason });
-      });
-
-      contract.on("SLASucceeded", () => {
-        callback({ type: "SLASucceeded" });
-      });
-
-      this.activeWatchers.set(slaAddress, contract);
-      logger.info(`Watching events for SLA ${slaAddress}`);
-    } catch (error) {
-      logger.error(`Failed to watch events: ${error.message}`);
+    if (this.watchers.has(slaAddress)) {
+      return;
     }
+
+    const contract = getSLAContract(slaAddress, this.provider);
+
+    contract.on("MetricUpdated", (value, timestamp) => {
+      callback({ type: "MetricUpdated", value: value.toString(), timestamp: timestamp.toString() });
+    });
+    contract.on("SLABreached", (reason, timestamp) => {
+      callback({ type: "SLABreached", reason, timestamp: timestamp.toString() });
+    });
+    contract.on("SLASucceeded", () => {
+      callback({ type: "SLASucceeded" });
+    });
+
+    this.watchers.set(slaAddress, contract);
+    logger.debug(`Watching events for SLA ${slaAddress}`);
   }
 
-  /**
-   * Stop watching SLA events
-   */
   stopWatchingSLA(slaAddress) {
-    try {
-      const watcher = this.activeWatchers.get(slaAddress);
-      if (watcher) {
-        watcher.removeAllListeners();
-        this.activeWatchers.delete(slaAddress);
-        logger.info(`Stopped watching SLA ${slaAddress}`);
-      }
-    } catch (error) {
-      logger.error(`Failed to stop watching: ${error.message}`);
+    const watcher = this.watchers.get(slaAddress);
+    if (watcher) {
+      watcher.removeAllListeners();
+      this.watchers.delete(slaAddress);
     }
   }
 
-  /**
-   * Get signer balance
-   */
-  async getBalance() {
-    try {
-      const balance = await this.provider.getBalance(this.signer.address);
-      return ethers.formatEther(balance);
-    } catch (error) {
-      logger.error(`Failed to get balance: ${error.message}`);
-      return "0";
-    }
-  }
-
-  /**
-   * Check contract balance
-   */
-  async getContractBalance(slaAddress) {
-    try {
-      const contract = this.getSLAContract(slaAddress);
-      const balance = await contract.getBalance();
-      return ethers.formatEther(balance);
-    } catch (error) {
-      logger.error(`Failed to get contract balance: ${error.message}`);
-      return "0";
+  stopAllWatchers() {
+    for (const address of Array.from(this.watchers.keys())) {
+      this.stopWatchingSLA(address);
     }
   }
 }

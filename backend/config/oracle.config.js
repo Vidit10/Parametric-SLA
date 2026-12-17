@@ -5,27 +5,33 @@ import { fileURLToPath } from "url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.join(__dirname, "../.env") });
 
-export default {
-  // Blockchain Configuration
-  rpcUrl: process.env.RPC_URL || "http://localhost:8545",
-  privateKey: process.env.ORACLE_PRIVATE_KEY,
-  oracleAddress: process.env.ORACLE_ADDRESS,
+const toInt = (value, fallback) => {
+  const parsed = Number.parseInt(value, 10);
+  return Number.isFinite(parsed) ? parsed : fallback;
+};
 
-  // Contract Configuration
+export default {
+  // Blockchain
+  rpcUrl: process.env.RPC_URL || "http://127.0.0.1:7545",
+  chainId: toInt(process.env.CHAIN_ID, 1337),
+  privateKey: process.env.ORACLE_PRIVATE_KEY,
   slaFactoryAddress: process.env.SLA_FACTORY_ADDRESS,
 
-  // Oracle Configuration
-  oracleInterval: parseInt(process.env.ORACLE_INTERVAL) || 30000, // 30 seconds
-  pollInterval: 60000, // 1 minute for checking SLA deadlines
+  // Oracle loop
+  oracleInterval: toInt(process.env.ORACLE_INTERVAL, 30000),
+  deadlineCheckInterval: toInt(process.env.DEADLINE_CHECK_INTERVAL, 60000),
+  enabled: process.env.ORACLE_ENABLED !== "false",
 
-  // API Configuration
-  weatherApiKey: process.env.WEATHER_API_KEY,
+  // API server
+  port: toInt(process.env.API_PORT, 3001),
+  corsOrigin: process.env.CORS_ORIGIN || "*",
+  jwtSecret: process.env.JWT_SECRET || "dev-secret-change-in-production",
+  adminAddresses: process.env.ADMIN_ADDRESSES || "",
+
+  // External data sources
   sensorApiUrl: process.env.SENSOR_API_URL || "http://localhost:3001",
-
-  // Feature Flags
-  enabled: process.env.ORACLE_ENABLED === "true",
-  debug: process.env.DEBUG === "true",
 
   // Logging
   logLevel: process.env.LOG_LEVEL || "info",
+  debug: process.env.DEBUG === "true",
 };
