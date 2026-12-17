@@ -80,7 +80,11 @@ function Login() {
 
       navigate(redirectPathForRole(role));
     } catch (err) {
-      setError(err.message || "Failed to connect wallet");
+      const message =
+        err?.message === "Failed to fetch"
+          ? "Cannot reach the backend API. Make sure the backend is running and VITE_API_BASE_URL is configured."
+          : err.message || "Failed to connect wallet";
+      setError(message);
     } finally {
       setLoading(false);
     }
